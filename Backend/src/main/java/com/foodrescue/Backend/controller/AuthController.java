@@ -7,6 +7,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 // Authentication controller handling registration, login, and token refresh.
@@ -42,6 +43,12 @@ public class AuthController {
         AuthResponseDto authResponse = authService.login(loginDto);
 
         return ResponseEntity.ok(ApiResponse.success(authResponse));
+    }
+
+    // Get current donor's profile.
+    @GetMapping("/me")
+    public ResponseEntity<UserResponseDto> getUserProfile() {
+        return ResponseEntity.ok(authService.getUser());
     }
 
     /**

@@ -66,7 +66,7 @@ public class ClaimService {
         Claim saved = claimRepository.save(claim);
 
         // Update listing status if not allowing partial claims
-        if (listing.getAllowPartialClaims()) {
+        if (!listing.getAllowPartialClaims()) {
             listing.setStatus(ListingStatus.CLAIMED);
             listingRepository.save(listing);
         }
@@ -293,19 +293,52 @@ public class ClaimService {
         return mapToResponseDto(claim);
     }
 
-        private ClaimResponseDto mapToResponseDto(Claim claim) {
+    private ClaimResponseDto mapToResponseDto(Claim claim) {
+
+        var listing = claim.getListing();
+        var ngo = claim.getNgo();
+        var donor = listing.getDonor();
+
         return ClaimResponseDto.builder()
+                // Claim
                 .id(claim.getId())
-                .listingId(claim.getListing().getId())
-                .listingTitle(claim.getListing().getTitle())
-                .ngoId(claim.getNgo().getId())
-                .ngoOrgName(claim.getNgo().getOrgName())
+                .listingId(listing.getId())
                 .status(claim.getStatus())
                 .proposedPickupTime(claim.getProposedPickupTime())
                 .message(claim.getMessage())
                 .donorResponse(claim.getDonorResponse())
                 .completedAt(claim.getCompletedAt())
                 .createdAt(claim.getCreatedAt())
+
+                // NGO
+                .ngoId(ngo.getId())
+                .ngoOrgName(ngo.getOrgName())
+
+                // Donor
+                .donorId(donor.getId())
+                .donorOrgName(donor.getOrgName())
+                .donorOrgType(
+                        donor.getOrgType() != null
+                                ? donor.getOrgType().name()
+                                : null
+                )
+
+                // Listing
+                .listingTitle(listing.getTitle())
+                .category(
+                        listing.getCategory() != null
+                                ? listing.getCategory().name()
+                                : null
+                )
+                .quantityKg(listing.getQuantityKg())
+                .expiryDate(listing.getExpiryDate().toLocalDate())
+                .pickupAddress(listing.getPickupAddress())
+                .pickupLatitude(listing.getPickupLatitude())
+                .pickupLongitude(listing.getPickupLongitude())
+                .pickupWindow(listing.getPickupWindow())
+                .pickupNotes(listing.getPickupNotes())
+                .allowPartialClaims(listing.getAllowPartialClaims())
+
                 .build();
     }
 }

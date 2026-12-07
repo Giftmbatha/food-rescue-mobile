@@ -74,7 +74,7 @@ public class ListingController {
     }
 
     // Get all available listings
-    @GetMapping
+    @GetMapping("/active")
     public ResponseEntity<Page<ListingResponseDto>> getActiveListings(
             @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC)
             Pageable pageable) {
@@ -103,7 +103,7 @@ public class ListingController {
 
     // Update listing status
     @PutMapping("/{id}/status")
-    @PreAuthorize("hasRole('Donor'")
+    @PreAuthorize("hasRole('DONOR')")
     public ResponseEntity<ApiResponse<ListingResponseDto>> updateStatus(@PathVariable UUID id, @RequestParam ListingStatus status) {
 
         log.info("Status update for listing {}: {}", id, status);

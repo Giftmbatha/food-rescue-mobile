@@ -11,18 +11,48 @@ class ClaimModel {
   final DateTime? completedAt;
   final DateTime? createdAt;
 
+  // Donor
+  final String? donorId;
+  final String? donorOrgName;
+  final String? donorOrgType;
+
+  // Listing
+  final String? category;
+  final double? quantityKg;
+  final DateTime? expiryDate;
+  final String? pickupAddress;
+  final double? pickupLatitude;
+  final double? pickupLongitude;
+  final String? pickupWindow;
+  final String? pickupNotes;
+  final bool? allowPartialClaims;
+
   const ClaimModel({
     this.id,
     this.listingId,
     this.listingTitle,
     this.ngoId,
     this.ngoOrgName,
-    required this.status,
+    this.status = 'PENDING',
     this.proposedPickupTime,
     this.message,
     this.donorResponse,
     this.completedAt,
     this.createdAt,
+
+    this.donorId,
+    this.donorOrgName,
+    this.donorOrgType,
+
+    this.category,
+    this.quantityKg,
+    this.expiryDate,
+    this.pickupAddress,
+    this.pickupLatitude,
+    this.pickupLongitude,
+    this.pickupWindow,
+    this.pickupNotes,
+    this.allowPartialClaims,
   });
 
   factory ClaimModel.fromJson(
@@ -30,24 +60,65 @@ class ClaimModel {
       ) {
     return ClaimModel(
       id: json['id']?.toString(),
-      listingId:
-      json['listingId']?.toString(),
-      listingTitle:
-      json['listingTitle']?.toString(),
+      listingId: json['listingId']?.toString(),
+      listingTitle: json['listingTitle']?.toString(),
+
       ngoId: json['ngoId']?.toString(),
-      ngoOrgName:
-      json['ngoOrgName']?.toString(),
-      status:
-      json['status']?.toString() ?? 'PENDING',
+      ngoOrgName: json['ngoOrgName']?.toString(),
+
+      status: json['status']?.toString() ?? 'PENDING',
+
       proposedPickupTime:
       _dateTime(json['proposedPickupTime']),
+
       message: json['message']?.toString(),
+
       donorResponse:
       json['donorResponse']?.toString(),
+
       completedAt:
       _dateTime(json['completedAt']),
+
       createdAt:
       _dateTime(json['createdAt']),
+
+      // Donor
+      donorId:
+      json['donorId']?.toString(),
+
+      donorOrgName:
+      json['donorOrgName']?.toString(),
+
+      donorOrgType:
+      json['donorOrgType']?.toString(),
+
+      // Listing
+      category:
+      json['category']?.toString(),
+
+      quantityKg:
+      _toDouble(json['quantityKg']),
+
+      expiryDate:
+      _dateTime(json['expiryDate']),
+
+      pickupAddress:
+      json['pickupAddress']?.toString(),
+
+      pickupLatitude:
+      _toDouble(json['pickupLatitude']),
+
+      pickupLongitude:
+      _toDouble(json['pickupLongitude']),
+
+      pickupWindow:
+      json['pickupWindow']?.toString(),
+
+      pickupNotes:
+      json['pickupNotes']?.toString(),
+
+      allowPartialClaims:
+      json['allowPartialClaims'] as bool?,
     );
   }
 
@@ -57,6 +128,20 @@ class ClaimModel {
     }
 
     return DateTime.tryParse(
+      value.toString(),
+    );
+  }
+
+  static double? _toDouble(dynamic value) {
+    if (value == null) {
+      return null;
+    }
+
+    if (value is num) {
+      return value.toDouble();
+    }
+
+    return double.tryParse(
       value.toString(),
     );
   }

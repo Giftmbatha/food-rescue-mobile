@@ -27,6 +27,50 @@ public class DonorService {
     private final CurrentUserService currentUserService;
 
     /**
+     * Create the current donor's profile.
+     *
+     * The donor profile uses the User ID as its primary key
+     * because the Donor entity uses @MapsId.
+     */
+    @Transactional
+    public DonorProfileDto createProfile(DonorProfileDto dto) {
+
+        User currentUser = currentUserService.getCurrentUser();
+
+        if (currentUser.getRole() != User.Role.DONOR) {
+            throw new IllegalStateException(
+                    "Only users with DONOR role can create a donor profile"
+            );
+        }
+
+        if (donorRepository.existsById(currentUser.getId())) {
+            throw new IllegalStateException(
+                    "Donor profile already exists"
+            );
+        }
+
+        Donor donor = Donor.builder()
+                .user(currentUser)
+                .orgName(dto.getOrgName())
+                .orgType(dto.getOrgType())
+                .address(dto.getAddress())
+                .latitude(dto.getLatitude())
+                .longitude(dto.getLongitude())
+                .contactPerson(dto.getContactPerson())
+                .phone(dto.getPhone())
+                .ratingAvg(0.0)
+                .build();
+
+        Donor saved = donorRepository.save(donor);
+
+        log.info(
+                "Donor profile created for user: {}",
+                currentUser.getId()
+        );
+
+        return mapToProfileDto(saved);
+    }
+    /**
      * Get donor profile by ID.
      * Public profile — no auth required (used in listing detail).
      */

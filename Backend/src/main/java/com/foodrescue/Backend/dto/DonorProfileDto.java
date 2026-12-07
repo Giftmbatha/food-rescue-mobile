@@ -24,7 +24,6 @@ public class DonorProfileDto {
     @Size(max = 100, message = "Name must not exceed 100 characters")
     private String orgName;
 
-    @Size(max = 50, message = "Type must not exceed 50 characters")
     private Donor.OrgType orgType; // "Restaurant", "Supermarket", "Bakery", etc.
 
     @NotBlank(message = "Address is required")

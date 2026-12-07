@@ -14,6 +14,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.UUID;
+
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -23,6 +25,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final AuthenticationManager authenticationManager;
+    private final CurrentUserService currentUserService;
 
     // Register a new user.
     @Transactional
@@ -118,4 +121,11 @@ public class AuthService {
                 .createdAt(user.getCreatedAt())
                 .build();
     }
+
+    @Transactional(readOnly = true)
+    public UserResponseDto getUser() {
+        User currentUser = currentUserService.getCurrentUser();
+        return mapToUserResponse(currentUser);
+    }
+
 }

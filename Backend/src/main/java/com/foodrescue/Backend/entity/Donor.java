@@ -75,7 +75,7 @@ public class Donor {
 
     public enum OrgType {
         SUPERMARKET,
-        RESTAuRANT,
+        RESTAURANT,
         BAKERY,
         HOTEL,
         CATERING,

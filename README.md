@@ -211,7 +211,7 @@ The donor profile also exposes impact statistics provided by the backend.
 
 * Git
 * GitHub
-* Android Studio / VS Code
+* VS Code
 * Postman
 * Docker
 
@@ -343,96 +343,6 @@ Publish Donation
 ```
 
 After publishing, the donor can monitor their donations through the application.
-
----
-
-## Frontend Navigation
-
-The donor application uses a dedicated navigation structure:
-
-```text
-Donor
-├── Home
-│   ├── Donation statistics
-│   ├── Recent donations
-│   └── Donate Food
-│
-├── My Donations
-│   ├── Available
-│   ├── Claimed
-│   ├── Completed
-│   └── Expired
-│
-└── Profile
-    ├── Organisation details
-    ├── Contact details
-    ├── Impact statistics
-    └── Edit Profile
-```
-
-The donation creation process is intentionally separated into multiple steps to avoid overwhelming the donor with a large form.
-
----
-
-## Development Journey
-
-This project has been developed incrementally, with each stage addressing a different part of the system.
-
-### Week 1 — Project Foundation
-
-The initial work focused on establishing the project foundation, defining the problem, identifying the main users, and setting up the initial application structure.
-
-### Week 2 — Backend and Application Development
-
-Development progressed into authentication, organisation roles, backend services, API development, and the initial application workflow.
-
-### Week 3 — Data Migration
-
-Database development became a major focus during Week 3.
-
-Liquibase was introduced to manage database schema changes through version-controlled migrations.
-
-This moved the project toward a more reliable and maintainable database development workflow.
-
-### Week 4 — Frontend Technology Transition
-
-During Week 4, the mobile frontend technology was changed from **React Native to Flutter**.
-
-The transition allowed development to continue using Flutter and Dart, with the frontend progressively integrating with the existing Spring Boot backend.
-
-Current frontend development includes:
-
-* Authentication
-* Organisation onboarding
-* Donor dashboard
-* Multi-step donation creation
-* Camera and gallery image selection
-* Donor navigation
-* Donor profile
-* Profile editing
-* Donation management
-
----
-
-## Current Status
-
-The project is currently in active development.
-
-The core donor workflow is being developed around the following architecture:
-
-```text
-Flutter
-   ↓
-REST API
-   ↓
-Spring Boot
-   ↓
-PostgreSQL
-```
-
-The application already has a working foundation for authentication, organisation onboarding, donor profiles, food donation creation, image handling, donor navigation, and donation management.
-
-Further development will focus on expanding the NGO workflow, improving claim management, strengthening validation and authorisation, refining the user experience, and completing additional platform functionality.
 
 ---
 
