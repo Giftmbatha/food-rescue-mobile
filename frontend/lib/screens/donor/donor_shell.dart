@@ -9,55 +9,39 @@ class DonorShell extends StatelessWidget {
     required this.navigationShell,
   });
 
-  void _onDestinationSelected(
-      int index,
-      ) {
+  void _onItemTapped(int index) {
     navigationShell.goBranch(
       index,
-      initialLocation:
-      index ==
-          navigationShell.currentIndex,
+      initialLocation: index == navigationShell.currentIndex,
     );
   }
 
   @override
-  Widget build(
-      BuildContext context,
-      ) {
+  Widget build(BuildContext context) {
     return Scaffold(
       body: navigationShell,
-      bottomNavigationBar:
-      NavigationBar(
-        selectedIndex:
-        navigationShell.currentIndex,
-        onDestinationSelected:
-        _onDestinationSelected,
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: navigationShell.currentIndex,
+        onDestinationSelected: _onItemTapped,
         destinations: const [
           NavigationDestination(
-            icon: Icon(
-              Icons.home_outlined,
-            ),
-            selectedIcon: Icon(
-              Icons.home,
-            ),
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home),
             label: 'Home',
           ),
           NavigationDestination(
-            icon: Icon(
-              Icons.inventory_2_outlined,
-            ),
-            selectedIcon: Icon(
-              Icons.inventory_2,
-            ),
+            icon: Icon(Icons.volunteer_activism_outlined),
+            selectedIcon: Icon(Icons.volunteer_activism),
             label: 'Donations',
           ),
           NavigationDestination(
-            icon: Icon(
-              Icons.person_outline,
-            ),
-            selectedIcon: Icon(
-              Icons.person,
-            ),
+            icon: Icon(Icons.inbox_outlined),
+            selectedIcon: Icon(Icons.inbox),
+            label: 'Claims',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline),
+            selectedIcon: Icon(Icons.person),
             label: 'Profile',
           ),
         ],

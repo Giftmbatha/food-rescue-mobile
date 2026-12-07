@@ -1,5 +1,6 @@
 package com.foodrescue.Backend.controller;
 
+import com.foodrescue.Backend.dto.DonorProfileDto;
 import com.foodrescue.Backend.dto.NgoProfileDto;
 import com.foodrescue.Backend.dto.NgoStatsDto;
 import com.foodrescue.Backend.entity.User;
@@ -8,6 +9,7 @@ import com.foodrescue.Backend.service.NgoService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -23,6 +25,25 @@ public class NgoController {
     private final NgoService ngoService;
     private final CurrentUserService currentUserService;
 
+
+    /**
+     * Create the current ngo's profile.
+     */
+    @PostMapping
+    @PreAuthorize("hasRole('NGO')")
+    public ResponseEntity<NgoProfileDto> createProfile(
+            @Valid @RequestBody NgoProfileDto dto) {
+
+        NgoProfileDto createdProfile = ngoService.createProfile(dto);
+
+        return ResponseEntity
+                .status(HttpStatus.CREATED)
+                .body(createdProfile);
+    }
+
+    /**
+     * Get public ngo profile.
+     */
     @GetMapping("/{id}")
     public ResponseEntity<NgoProfileDto> getProfile(@PathVariable UUID id) {
         return ResponseEntity.ok(ngoService.getProfile(id));

@@ -1,8 +1,10 @@
 package com.foodrescue.Backend.service;
 
+import com.foodrescue.Backend.dto.DonorProfileDto;
 import com.foodrescue.Backend.dto.NgoProfileDto;
 import com.foodrescue.Backend.dto.NgoStatsDto;
 import com.foodrescue.Backend.entity.ClaimStatus;
+import com.foodrescue.Backend.entity.Donor;
 import com.foodrescue.Backend.entity.Ngo;
 import com.foodrescue.Backend.entity.User;
 import com.foodrescue.Backend.repository.ClaimRepository;
@@ -22,6 +24,53 @@ public class NgoService {
     private final NgoRepository ngoRepository;
     private final ClaimRepository claimRepository;
     private final CurrentUserService currentUserService;
+
+
+    /**
+     * Create the current ngo's profile.
+     *
+     * The donor profile uses the User ID as its primary key
+     * because the Donor entity uses @MapsId.
+     */
+    @Transactional
+    public NgoProfileDto createProfile(NgoProfileDto dto) {
+
+        User currentUser = currentUserService.getCurrentUser();
+
+        if (currentUser.getRole() != User.Role.NGO) {
+            throw new IllegalStateException(
+                    "Only users with DONOR role can create a donor profile"
+            );
+        }
+
+        if (ngoRepository.existsById(currentUser.getId())) {
+            throw new IllegalStateException(
+                    "NGO profile already exists"
+            );
+        }
+
+        Ngo ngo = Ngo.builder()
+                .user(currentUser)
+                .orgName(dto.getOrgName())
+                .regNumber(dto.getRegNumber())
+                .address(dto.getAddress())
+                .latitude(dto.getLatitude())
+                .longitude(dto.getLongitude())
+                .contactPerson(dto.getContactPerson())
+                .serviceArea(dto.getServiceArea())
+                .phone(dto.getPhone())
+                .ratingAvg(dto.getRatingAvg())
+                .build();
+
+        Ngo saved = ngoRepository.save(ngo);
+
+        log.info(
+                "NGO profile created for user: {}",
+                currentUser.getId()
+        );
+
+        return mapToProfileDto(saved);
+    }
 
     @Transactional(readOnly = true)
     public NgoProfileDto getProfile(UUID ngoId) {

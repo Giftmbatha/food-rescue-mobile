@@ -32,12 +32,12 @@ public class JwtService {
     /**
      * Constructor with configuration injection.
      *
-     * @Value reads from application.yml or environment variables.
+     * Value reads from application.yml or environment variables.
      */
     public JwtService(
-            @Value("${app.jwt.secret}") String secret,
-            @Value("${app.jwt.access-token-expiration-ms}") long accessTokenExpiration,
-            @Value("${app.jwt.refresh-token-expiration-ms}") long refreshTokenExpiration) {
+            @Value("${application.jwt.secret}") String secret,
+            @Value("${application.jwt.access-token-expiration-ms}") long accessTokenExpiration,
+            @Value("${application.jwt.refresh-token-expiration-ms}") long refreshTokenExpiration) {
 
         // Decode Base64 secret or use raw bytes if not Base64
         byte[] keyBytes = Decoders.BASE64.decode(secret);

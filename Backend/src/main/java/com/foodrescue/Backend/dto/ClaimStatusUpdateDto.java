@@ -15,6 +15,6 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class ClaimStatusUpdateDto {
 
-    @Size(max = 500, message = "Response message must not exceed 500 characters")
+    @Size(max = 300, message = "Response message must not exceed 500 characters")
     private String donorResponse;
 }

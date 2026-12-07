@@ -18,6 +18,8 @@ import 'screens/donor/my_donations_screen.dart';
 import 'screens/donor/profile_screen.dart';
 import 'screens/donor/edit_profile_screen.dart';
 import 'screens/donor/create_listing_screen.dart';
+import 'screens/donor/incoming_claims_screen.dart';
+import 'screens/donor/incoming_claim_details_screen.dart';
 
 import 'screens/ngo/discover_screen.dart';
 import 'screens/ngo/ngo_shell.dart';
@@ -165,6 +167,19 @@ Provider<GoRouter>((ref) {
           ),
 
           // ------------------------------------------------------
+          // DONOR CLAIMS
+          // ------------------------------------------------------
+
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/donor/claims',
+                builder: (_, __) => const IncomingClaimsScreen(),
+              ),
+            ],
+          ),
+
+          // ------------------------------------------------------
           // DONOR PROFILE
           // ------------------------------------------------------
 
@@ -195,6 +210,17 @@ Provider<GoRouter>((ref) {
         path: '/donor/create-listing',
         builder: (_, __) =>
         const CreateListingScreen(),
+      ),
+
+      GoRoute(
+        path: '/donor/claim/:id',
+        builder: (_, state) {
+          final claim = state.extra as ClaimModel;
+
+          return IncomingClaimDetailsScreen(
+            claim: claim,
+          );
+        },
       ),
 
       // ----------------------------------------------------------
