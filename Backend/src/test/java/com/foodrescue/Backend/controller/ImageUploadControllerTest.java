@@ -40,4 +40,22 @@ class ImageUploadControllerTest {
                 .andExpect(content().contentType("image/jpeg"))
                 .andExpect(content().bytes(bytes));
     }
+
+    @Test
+    void returnsNotFoundForMissingObject() throws Exception {
+        ImageStorageService storage = mock(ImageStorageService.class);
+
+        when(storage.loadImage("listings/missing.jpg"))
+                .thenThrow(new RuntimeException("object does not exist"));
+
+        ImageUploadController controller =
+                new ImageUploadController(storage, new ImageConfig());
+
+        MockMvc mockMvc = MockMvcBuilders
+                .standaloneSetup(controller)
+                .build();
+
+        mockMvc.perform(get("/api/v1/images/view/listings/missing.jpg"))
+                .andExpect(status().isNotFound());
+    }
 }

@@ -75,7 +75,14 @@ public class ImageUploadController {
     public ResponseEntity<StreamingResponseBody> viewImage(@PathVariable String objectKey) {
         String key = objectKey.startsWith("/") ? objectKey.substring(1) : objectKey;
 
-        StoredImage image = imageStorageService.loadImage(key);
+        StoredImage image;
+        try {
+            image = imageStorageService.loadImage(key);
+        } catch (RuntimeException ex) {
+            // Unknown or deleted object: the client only needs to know it is missing.
+            log.warn("Unable to load image '{}': {}", key, ex.getMessage());
+            return ResponseEntity.notFound().build();
+        }
 
         StreamingResponseBody body = outputStream -> {
             try (InputStream inputStream = image.stream()) {
