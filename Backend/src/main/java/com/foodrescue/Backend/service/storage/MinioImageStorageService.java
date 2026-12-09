@@ -10,6 +10,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.InputStream;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -100,6 +101,34 @@ public class MinioImageStorageService implements ImageStorageService {
             );
         } catch (Exception e) {
             throw new RuntimeException("Failed to generate pre-signed URL", e);
+        }
+    }
+
+    @Override
+    public StoredImage loadImage(String objectKey) {
+        try {
+            StatObjectResponse stat = minioClient.statObject(
+                    StatObjectArgs.builder()
+                            .bucket(imageConfig.getBucket())
+                            .object(objectKey)
+                            .build()
+            );
+
+            InputStream stream = minioClient.getObject(
+                    GetObjectArgs.builder()
+                            .bucket(imageConfig.getBucket())
+                            .object(objectKey)
+                            .build()
+            );
+
+            String contentType = stat.contentType();
+            if (contentType == null || contentType.isBlank()) {
+                contentType = "application/octet-stream";
+            }
+
+            return new StoredImage(stream, contentType);
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to load image from MinIO", e);
         }
     }
 }

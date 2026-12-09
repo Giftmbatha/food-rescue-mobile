@@ -11,7 +11,19 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class ListingImageDto {
     private String objectKey;
+
+    /**
+     * Stable URL served by the backend image proxy.
+     * This is the URL clients should use for display.
+     */
+    private String url;
+
+    /**
+     * Temporary MinIO/S3 URL kept for backwards compatibility.
+     * New clients should use {@link #url}.
+     */
     private String presignedUrl;
+
     private String caption;
     private Integer displayOrder;
 }

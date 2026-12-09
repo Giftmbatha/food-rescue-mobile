@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../models/listing_model.dart';
 import '../../providers/listing_provider.dart';
+import '../../widgets/listing_image.dart';
 
 class DonorHomeScreen extends ConsumerWidget {
   const DonorHomeScreen({super.key});
@@ -444,45 +445,12 @@ class DonorHomeScreen extends ConsumerWidget {
   Widget _listingImage(
       ListingModel listing,
       ) {
-    if (listing.imageUrls.isEmpty) {
-      return Container(
-        width: 85,
-        height: 85,
-        decoration: BoxDecoration(
-          borderRadius:
-          BorderRadius.circular(10),
-          color: Colors.grey.shade200,
-        ),
-        child: const Icon(
-          Icons.fastfood_outlined,
-          size: 35,
-          color: Colors.grey,
-        ),
-      );
-    }
-
-    final image = listing.imageUrls.first;
-
-    return ClipRRect(
-      borderRadius:
-      BorderRadius.circular(10),
-      child: Image.network(
-        image,
-        width: 85,
-        height: 85,
-        fit: BoxFit.cover,
-        errorBuilder:
-            (_, __, ___) {
-          return Container(
-            width: 85,
-            height: 85,
-            color: Colors.grey.shade200,
-            child: const Icon(
-              Icons.fastfood_outlined,
-            ),
-          );
-        },
-      ),
+    return ListingImage(
+      imageUrls: listing.imageUrls,
+      width: 85,
+      height: 85,
+      borderRadius: 10,
+      cacheWidth: 170,
     );
   }
 

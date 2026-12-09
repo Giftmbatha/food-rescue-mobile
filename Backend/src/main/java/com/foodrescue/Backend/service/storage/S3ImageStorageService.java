@@ -39,4 +39,10 @@ public class S3ImageStorageService implements ImageStorageService {
         // TODO: Implement with AWS SDK S3Presigner
         throw new UnsupportedOperationException("S3 implementation pending");
     }
+
+    @Override
+    public StoredImage loadImage(String objectKey) {
+        // TODO: Implement with AWS SDK S3Client.getObject()
+        throw new UnsupportedOperationException("S3 implementation pending");
+    }
 }

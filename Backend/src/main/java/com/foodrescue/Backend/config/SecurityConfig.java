@@ -44,6 +44,11 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/register").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/login").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/auth/health").permitAll()
+
+                        // Public image reads: listing photos are not sensitive, and
+                        // Flutter's Image.network cannot attach JWT headers.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/images/view/**").permitAll()
+
                         .anyRequest().authenticated()
                 )
                 .authenticationProvider(authenticationProvider())
