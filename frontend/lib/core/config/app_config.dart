@@ -3,7 +3,12 @@ class AppConfig {
 
   // Android emulator -> host machine.
   // Change this for a physical device or deployed backend.
-  static const String baseUrl = 'http://192.168.8.253:8080/api/v1';
+  // Override at build time with:
+  //   flutter run --dart-define=API_BASE_URL=http://127.0.0.1:8080/api/v1
+  static const String baseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'http://192.168.8.253:8080/api/v1',
+  );
 
   static const Duration connectTimeout =
       Duration(seconds: 15);
