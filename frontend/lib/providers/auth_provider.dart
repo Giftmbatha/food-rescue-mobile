@@ -286,14 +286,17 @@ class Auth extends _$Auth {
   }
 
   Future<void> logout() async {
-    await _authRepository.logout();
-
-    state = const AsyncData(
-      AuthState(
-        status:
-            AuthStatus.unauthenticated,
-      ),
-    );
+    try {
+      await _authRepository.logout();
+    } finally {
+      // Local logout must always succeed, even if the repository throws,
+      // so the router can send the user back to the login screen.
+      state = const AsyncData(
+        AuthState(
+          status: AuthStatus.unauthenticated,
+        ),
+      );
+    }
   }
 
   Future<bool> _checkProfile(

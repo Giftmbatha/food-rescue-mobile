@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../providers/listing_provider.dart';
+import '../../widgets/listing_image.dart';
 
 class DiscoverScreen extends ConsumerWidget {
   const DiscoverScreen({super.key});
@@ -122,42 +123,12 @@ class DiscoverScreen extends ConsumerWidget {
   Widget _listingImage(
       List<String> imageUrls,
       ) {
-    if (imageUrls.isEmpty) {
-      return Container(
-        width: 65,
-        height: 65,
-        decoration: BoxDecoration(
-          color: Colors.grey.shade200,
-          borderRadius:
-          BorderRadius.circular(10),
-        ),
-        child: const Icon(
-          Icons.fastfood_outlined,
-          color: Colors.grey,
-        ),
-      );
-    }
-
-    return ClipRRect(
-      borderRadius:
-      BorderRadius.circular(10),
-      child: Image.network(
-        imageUrls.first,
-        width: 65,
-        height: 65,
-        fit: BoxFit.cover,
-        errorBuilder:
-            (_, __, ___) {
-          return Container(
-            width: 65,
-            height: 65,
-            color: Colors.grey.shade200,
-            child: const Icon(
-              Icons.fastfood_outlined,
-            ),
-          );
-        },
-      ),
+    return ListingImage(
+      imageUrls: imageUrls,
+      width: 65,
+      height: 65,
+      borderRadius: 10,
+      cacheWidth: 130,
     );
   }
 

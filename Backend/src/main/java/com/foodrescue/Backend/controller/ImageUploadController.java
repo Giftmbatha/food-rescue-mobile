@@ -3,11 +3,18 @@ package com.foodrescue.Backend.controller;
 import com.foodrescue.Backend.config.ImageConfig;
 import com.foodrescue.Backend.dto.ImageUploadResponse;
 import com.foodrescue.Backend.service.storage.ImageStorageService;
+import com.foodrescue.Backend.service.storage.ImageStorageService.StoredImage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
+
+import java.io.InputStream;
+import java.time.Duration;
 
 /**
  * REST endpoint for image uploads.
@@ -55,6 +62,38 @@ public class ImageUploadController {
                 .presignedUrl(presignedUrl)
                 .expiresInMinutes(15)
                 .build());
+    }
+
+    /**
+     * Serve an image by its storage object key.
+     *
+     * This endpoint is public (see SecurityConfig) so Flutter's
+     * Image.network widget can load images without custom headers.
+     * Object keys are UUID-based and not enumerable.
+     */
+    @GetMapping("/view/{*objectKey}")
+    public ResponseEntity<StreamingResponseBody> viewImage(@PathVariable String objectKey) {
+        String key = objectKey.startsWith("/") ? objectKey.substring(1) : objectKey;
+
+        StoredImage image;
+        try {
+            image = imageStorageService.loadImage(key);
+        } catch (RuntimeException ex) {
+            // Unknown or deleted object: the client only needs to know it is missing.
+            log.warn("Unable to load image '{}': {}", key, ex.getMessage());
+            return ResponseEntity.notFound().build();
+        }
+
+        StreamingResponseBody body = outputStream -> {
+            try (InputStream inputStream = image.stream()) {
+                inputStream.transferTo(outputStream);
+            }
+        };
+
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(image.contentType()))
+                .cacheControl(CacheControl.maxAge(Duration.ofDays(365)).cachePublic().immutable())
+                .body(body);
     }
 
     /**
