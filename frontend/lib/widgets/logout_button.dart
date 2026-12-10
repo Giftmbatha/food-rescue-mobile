@@ -82,6 +82,7 @@ class _LogoutButtonState extends ConsumerState<LogoutButton> {
     ref.invalidate(nearbyListingsProvider);
     ref.invalidate(claimProvider);
     ref.invalidate(notificationsProvider);
+    ref.invalidate(unreadNotificationCountProvider);
   }
 
   @override

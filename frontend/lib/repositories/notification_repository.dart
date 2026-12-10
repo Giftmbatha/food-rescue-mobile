@@ -11,20 +11,41 @@ class NotificationRepository {
     final response =
         await _api.get('/notifications');
 
-    dynamic data = response;
+    final data = _unwrap(response);
+
+    final entries = data is List
+        ? data
+        : data is Map<String, dynamic> &&
+                data['content'] is List
+            ? data['content'] as List
+            : const [];
+
+    return entries
+        .whereType<Map<String, dynamic>>()
+        .map(NotificationModel.fromJson)
+        .toList();
+  }
+
+  Future<int> getUnreadCount() async {
+    final response = await _api.get(
+      '/notifications/unread-count',
+    );
+
+    final data = _unwrap(response);
 
     if (data is Map<String, dynamic>) {
-      data = data['data'] ?? data;
+      final count = data['count'];
+
+      if (count is num) {
+        return count.toInt();
+      }
+
+      if (count is String) {
+        return int.tryParse(count) ?? 0;
+      }
     }
 
-    if (data is List) {
-      return data
-          .whereType<Map<String, dynamic>>()
-          .map(NotificationModel.fromJson)
-          .toList();
-    }
-
-    return [];
+    return 0;
   }
 
   Future<void> markAsRead(
@@ -35,11 +56,21 @@ class NotificationRepository {
     );
   }
 
-  Future<void> delete(
-    String id,
-  ) async {
-    await _api.delete(
-      '/notifications/$id',
+  Future<void> markAllAsRead() async {
+    await _api.put(
+      '/notifications/read-all',
     );
+  }
+
+  /// The API may wrap responses in `{ "data": ... }`.
+  dynamic _unwrap(dynamic response) {
+    dynamic data = response;
+
+    if (data is Map<String, dynamic> &&
+        data.containsKey('data')) {
+      data = data['data'] ?? data;
+    }
+
+    return data;
   }
 }
