@@ -49,11 +49,9 @@ class AuthRepository {
   }
 
   Future<void> logout() async {
-    try {
-      await _api.post('/auth/logout');
-    } finally {
-      await _api.clearTokens();
-    }
+    // Tokens are stateless JWTs and the backend has no revocation endpoint,
+    // so logging out means discarding them on this device.
+    await _api.clearTokens();
   }
 
   Map<String, dynamic> _asMap(dynamic response) {

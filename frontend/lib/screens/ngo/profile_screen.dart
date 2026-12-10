@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../models/ngo_model.dart';
 import '../../providers/ngo_provider.dart';
+import '../../widgets/logout_button.dart';
 
 class NgoProfileScreen extends ConsumerStatefulWidget {
   const NgoProfileScreen({super.key});
@@ -113,6 +114,12 @@ class _NgoProfileScreenState
             ),
           ],
         ),
+
+        const SizedBox(height: 28),
+
+        const LogoutButton(),
+
+        const SizedBox(height: 20),
       ],
     );
   }
