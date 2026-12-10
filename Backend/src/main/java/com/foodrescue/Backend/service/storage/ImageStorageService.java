@@ -35,9 +35,23 @@ public interface ImageStorageService {
      */
     String generatePresignedUrl(String objectKey, int expiryMinutes);
 
+    /**
+     * Load an image from storage so it can be streamed to a client.
+     *
+     * @param objectKey the stored key
+     * return the image stream and its media type
+     */
+    StoredImage loadImage(String objectKey);
+
     // Generate a unique filename to prevent collisions and hide original names.
     default String generateUniqueFilename(String originalFilename) {
         String extension = originalFilename.substring(originalFilename.lastIndexOf('.'));
         return UUID.randomUUID() + extension;
+    }
+
+    /**
+     * Image content and its media type.
+     */
+    record StoredImage(InputStream stream, String contentType) {
     }
 }

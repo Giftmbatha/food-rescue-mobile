@@ -9,7 +9,9 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.util.UriUtils;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -66,7 +68,7 @@ public class ListingImageService {
         attachImages(listing, objectKeys, captions);
     }
 
-    // Get images with pre-signed URLs for a listing.
+    // Get images with stable backend URLs for a listing.
     @Transactional(readOnly = true)
     public List<ListingImageDto> getImagesWithUrls(Listing listing, int urlExpiryMinutes) {
         List<ListingImage> images = listingImageRepository.findByListingIdOrderByDisplayOrderAsc(listing.getId());
@@ -75,10 +77,20 @@ public class ListingImageService {
             String presignedUrl = imageStorageService.generatePresignedUrl(img.getObjectKey(), urlExpiryMinutes);
             return ListingImageDto.builder()
                     .objectKey(img.getObjectKey())
+                    .url(buildImageUrl(img.getObjectKey()))
                     .presignedUrl(presignedUrl)
                     .caption(img.getCaption())
                     .displayOrder(img.getDisplayOrder())
                     .build();
         }).collect(Collectors.toList());
+    }
+
+    /**
+     * Build a stable, root-relative URL served by the backend image proxy.
+     * Flutter resolves it against the configured API origin.
+     */
+    private String buildImageUrl(String objectKey) {
+        String encodedKey = UriUtils.encodePath(objectKey, StandardCharsets.UTF_8);
+        return "/api/v1/images/view/" + encodedKey;
     }
 }

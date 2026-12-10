@@ -29,6 +29,8 @@ import 'screens/ngo/listing_details_screen.dart';
 import 'screens/ngo/claim_food_screen.dart';
 import 'screens/ngo/claim_details_screen.dart';
 
+import 'screens/notifications/notification_center_screen.dart';
+
 final routerProvider =
 Provider<GoRouter>((ref) {
   final authAsync =
@@ -180,6 +182,19 @@ Provider<GoRouter>((ref) {
           ),
 
           // ------------------------------------------------------
+          // DONOR NOTIFICATIONS
+          // ------------------------------------------------------
+
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/donor/notifications',
+                builder: (_, __) => const NotificationCenterScreen(),
+              ),
+            ],
+          ),
+
+          // ------------------------------------------------------
           // DONOR PROFILE
           // ------------------------------------------------------
 
@@ -286,6 +301,19 @@ Provider<GoRouter>((ref) {
                 path: '/ngo/claims',
                 builder: (_, __) =>
                 const MyClaimsScreen(),
+              ),
+            ],
+          ),
+
+          // ------------------------------------------------------
+          // NGO NOTIFICATIONS
+          // ------------------------------------------------------
+
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/ngo/notifications',
+                builder: (_, __) => const NotificationCenterScreen(),
               ),
             ],
           ),

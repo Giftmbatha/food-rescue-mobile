@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../models/listing_model.dart';
+import '../../widgets/listing_image.dart';
 
 class ListingDetailsScreen extends StatelessWidget {
   final ListingModel listing;
@@ -168,19 +169,12 @@ class ListingDetailsScreen extends StatelessWidget {
 
   Widget _buildImages() {
     if (listing.imageUrls.isEmpty) {
-      return Container(
+      return const ListingImage(
+        imageUrls: [],
         width: double.infinity,
         height: 220,
-        decoration: BoxDecoration(
-          color: Colors.grey.shade200,
-          borderRadius:
-          BorderRadius.circular(16),
-        ),
-        child: const Icon(
-          Icons.fastfood_outlined,
-          size: 70,
-          color: Colors.grey,
-        ),
+        borderRadius: 16,
+        iconSize: 70,
       );
     }
 
@@ -189,25 +183,14 @@ class ListingDetailsScreen extends StatelessWidget {
       child: PageView.builder(
         itemCount: listing.imageUrls.length,
         itemBuilder: (_, index) {
-          return ClipRRect(
-            borderRadius:
-            BorderRadius.circular(16),
-            child: Image.network(
-              listing.imageUrls[index],
-              width: double.infinity,
-              fit: BoxFit.cover,
-              errorBuilder:
-                  (_, __, ___) {
-                return Container(
-                  color: Colors.grey.shade200,
-                  child: const Icon(
-                    Icons.fastfood_outlined,
-                    size: 70,
-                    color: Colors.grey,
-                  ),
-                );
-              },
-            ),
+          return ListingImage(
+            imageUrls: listing.imageUrls,
+            index: index,
+            width: double.infinity,
+            height: 240,
+            fit: BoxFit.cover,
+            borderRadius: 16,
+            iconSize: 70,
           );
         },
       ),

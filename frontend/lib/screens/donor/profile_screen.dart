@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../models/donor_model.dart';
 import '../../models/donor_stats_model.dart';
 import '../../providers/profile_provider.dart';
+import '../../widgets/logout_button.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({
@@ -41,6 +42,7 @@ class ProfileScreen extends ConsumerWidget {
               Icons.refresh,
             ),
           ),
+          const LogoutIconButton(),
         ],
       ),
       body: profileAsync.when(
@@ -170,6 +172,10 @@ class ProfileScreen extends ConsumerWidget {
                     ),
                   ),
                 ),
+
+                const SizedBox(height: 12),
+
+                const LogoutButton(),
 
                 const SizedBox(height: 30),
               ],

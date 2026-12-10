@@ -115,7 +115,7 @@ public class ListingService {
                                                Pageable pageable, int urlExpiryMinutes) {
         Page<Listing> listings = listingRepository.findNearbyAvailable(
                 latitude, longitude, distanceInMeters, pageable);
-        return listings.map(l -> mapToResponseDto(l, 15));
+        return listings.map(l -> mapToResponseDto(l, urlExpiryMinutes));
     }
 
     // Update listing

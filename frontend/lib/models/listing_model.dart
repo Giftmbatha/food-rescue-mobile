@@ -1,3 +1,5 @@
+import '../core/config/app_config.dart';
+
 class ListingModel {
   final String id;
   final String donorOrgName;
@@ -164,24 +166,53 @@ class ListingModel {
     }
 
     final urls = <String>[];
+    final seen = <String>{};
 
     for (final item in value) {
+      String? reference;
+
       if (item is String) {
-        urls.add(item);
+        reference = item;
+      } else if (item is Map) {
+        reference =
+            _firstNonEmpty(item['url']) ??
+                _firstNonEmpty(item['presignedUrl']);
+
+        if (reference == null) {
+          final objectKey =
+          _firstNonEmpty(item['objectKey']);
+
+          if (objectKey != null) {
+            reference = AppConfig
+                .imageUrlForObjectKey(objectKey);
+          }
+        }
+      }
+
+      if (reference == null) {
         continue;
       }
 
-      if (item is Map<String, dynamic>) {
-        final url =
-        item['url']?.toString();
+      final url =
+      AppConfig.resolveMediaUrl(reference);
 
-        if (url != null &&
-            url.isNotEmpty) {
-          urls.add(url);
-        }
+      if (url.isEmpty || !seen.add(url)) {
+        continue;
       }
+
+      urls.add(url);
     }
 
     return urls;
+  }
+
+  static String? _firstNonEmpty(dynamic value) {
+    final text = value?.toString().trim();
+
+    if (text == null || text.isEmpty) {
+      return null;
+    }
+
+    return text;
   }
 }

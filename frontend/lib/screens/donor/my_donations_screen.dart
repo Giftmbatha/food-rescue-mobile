@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../models/listing_model.dart';
 import '../../providers/listing_provider.dart';
+import '../../widgets/listing_image.dart';
 
 class MyDonationsScreen extends ConsumerWidget {
   const MyDonationsScreen({
@@ -212,42 +213,12 @@ class MyDonationsScreen extends ConsumerWidget {
   Widget _image(
       ListingModel listing,
       ) {
-    if (listing.imageUrls.isEmpty) {
-      return Container(
-        width: 80,
-        height: 80,
-        decoration: BoxDecoration(
-          color: Colors.grey.shade200,
-          borderRadius:
-          BorderRadius.circular(10),
-        ),
-        child: const Icon(
-          Icons.fastfood_outlined,
-          size: 32,
-        ),
-      );
-    }
-
-    return ClipRRect(
-      borderRadius:
-      BorderRadius.circular(10),
-      child: Image.network(
-        listing.imageUrls.first,
-        width: 80,
-        height: 80,
-        fit: BoxFit.cover,
-        errorBuilder:
-            (_, __, ___) {
-          return Container(
-            width: 80,
-            height: 80,
-            color: Colors.grey.shade200,
-            child: const Icon(
-              Icons.fastfood_outlined,
-            ),
-          );
-        },
-      ),
+    return ListingImage(
+      imageUrls: listing.imageUrls,
+      width: 80,
+      height: 80,
+      borderRadius: 10,
+      cacheWidth: 160,
     );
   }
 
