@@ -19,6 +19,13 @@ class DiscoverScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Discover'),
+        actions: [
+          IconButton(
+            tooltip: 'Map view',
+            onPressed: () => context.push('/ngo/map'),
+            icon: const Icon(Icons.map_outlined),
+          ),
+        ],
       ),
       body: RefreshIndicator(
         onRefresh: () async {

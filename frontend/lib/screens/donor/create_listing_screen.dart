@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../providers/listing_provider.dart';
+import '../../providers/location_provider.dart';
 
 class CreateListingScreen extends ConsumerStatefulWidget {
   const CreateListingScreen({super.key});
@@ -35,6 +36,10 @@ class _CreateListingScreenState
 
   bool _allowPartialClaims = false;
   bool _isSubmitting = false;
+  bool _locating = false;
+
+  double? _pickupLatitude;
+  double? _pickupLongitude;
 
   final List<XFile> _selectedImages = [];
 
@@ -219,6 +224,51 @@ class _CreateListingScreenState
   }
 
   // ------------------------------------------------------------
+  // PICKUP LOCATION
+  // ------------------------------------------------------------
+
+  Future<void> _pinPickupLocation() async {
+    setState(() {
+      _locating = true;
+    });
+
+    final result = await ref
+        .read(locationServiceProvider)
+        .getCurrentLocation();
+
+    if (!mounted) {
+      return;
+    }
+
+    setState(() {
+      _locating = false;
+    });
+
+    if (!result.hasPosition) {
+      _showError(result.message);
+      return;
+    }
+
+    setState(() {
+      _pickupLatitude = result.latitude;
+      _pickupLongitude = result.longitude;
+    });
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Pickup location pinned.'),
+      ),
+    );
+  }
+
+  void _clearPickupLocation() {
+    setState(() {
+      _pickupLatitude = null;
+      _pickupLongitude = null;
+    });
+  }
+
+  // ------------------------------------------------------------
   // CAMERA / GALLERY
   // ------------------------------------------------------------
 
@@ -354,6 +404,8 @@ class _CreateListingScreenState
         expiryDate: _expiryDate!,
         pickupAddress:
         _addressController.text.trim(),
+        pickupLatitude: _pickupLatitude,
+        pickupLongitude: _pickupLongitude,
         pickupWindow:
         _pickupWindowController.text.trim(),
         pickupNotes:
@@ -615,6 +667,57 @@ class _CreateListingScreenState
             'Pickup address',
             hint:
             'Enter the address where the food can be collected',
+          ),
+        ),
+
+        const SizedBox(height: 12),
+
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed:
+                _locating ? null : _pinPickupLocation,
+                icon: _locating
+                    ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child:
+                  CircularProgressIndicator(
+                    strokeWidth: 2,
+                  ),
+                )
+                    : const Icon(Icons.my_location),
+                label: Text(
+                  _pickupLatitude == null
+                      ? 'Pin pickup location'
+                      : 'Update pickup location',
+                ),
+              ),
+            ),
+            if (_pickupLatitude != null) ...[
+              const SizedBox(width: 8),
+              IconButton(
+                tooltip: 'Remove pinned location',
+                onPressed: _clearPickupLocation,
+                icon: const Icon(Icons.close),
+              ),
+            ],
+          ],
+        ),
+
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(
+            _pickupLatitude != null &&
+                _pickupLongitude != null
+                ? 'Pinned: '
+                '${_pickupLatitude!.toStringAsFixed(5)}, '
+                '${_pickupLongitude!.toStringAsFixed(5)}'
+                : 'Pin the pickup location so NGOs can find '
+                'this donation on the map.',
+            style:
+            Theme.of(context).textTheme.bodySmall,
           ),
         ),
 

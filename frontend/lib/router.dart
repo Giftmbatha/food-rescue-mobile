@@ -22,6 +22,7 @@ import 'screens/donor/incoming_claims_screen.dart';
 import 'screens/donor/incoming_claim_details_screen.dart';
 
 import 'screens/ngo/discover_screen.dart';
+import 'screens/ngo/nearby_map_screen.dart';
 import 'screens/ngo/ngo_shell.dart';
 import 'screens/ngo/my_claims_screen.dart';
 import 'screens/ngo/profile_screen.dart';
@@ -332,6 +333,16 @@ Provider<GoRouter>((ref) {
             ],
           ),
         ],
+      ),
+
+      // ------------------------------------------------------
+      // NGO NEARBY MAP
+      // ------------------------------------------------------
+
+      GoRoute(
+        path: '/ngo/map',
+        builder: (_, __) =>
+        const NearbyMapScreen(),
       ),
 
       // ------------------------------------------------------
