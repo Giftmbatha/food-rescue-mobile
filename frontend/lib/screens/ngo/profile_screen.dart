@@ -39,6 +39,9 @@ class _NgoProfileScreenState
     return Scaffold(
       appBar: AppBar(
         title: const Text('Profile'),
+        actions: const [
+          LogoutIconButton(),
+        ],
       ),
       body: RefreshIndicator(
         onRefresh: _refresh,

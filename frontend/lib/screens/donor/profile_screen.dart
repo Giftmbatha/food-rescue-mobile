@@ -42,6 +42,7 @@ class ProfileScreen extends ConsumerWidget {
               Icons.refresh,
             ),
           ),
+          const LogoutIconButton(),
         ],
       ),
       body: profileAsync.when(
