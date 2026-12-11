@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../core/theme/app_colors.dart';
 import '../../core/utils/geo_utils.dart';
 import '../../models/listing_model.dart';
 import '../../providers/listing_provider.dart';
@@ -30,6 +31,7 @@ class _NearbyMapScreenState
 
   bool _locating = true;
   bool _usingFallback = false;
+  LocationFailureReason? _fallbackReason;
   LocationResult? _location;
   double _radiusMeters = _defaultRadiusMeters;
   ListingModel? _selected;
@@ -52,6 +54,7 @@ class _NearbyMapScreenState
       _locating = true;
       _selected = null;
       _usingFallback = false;
+      _fallbackReason = null;
     });
 
     var result = await ref
@@ -59,6 +62,7 @@ class _NearbyMapScreenState
         .getCurrentLocation();
 
     if (!result.hasPosition) {
+      final failure = result.failure;
       final fallback = await _organisationLocation();
 
       if (fallback != null) {
@@ -67,6 +71,7 @@ class _NearbyMapScreenState
         if (mounted) {
           setState(() {
             _usingFallback = true;
+            _fallbackReason = failure;
           });
         }
       }
@@ -139,6 +144,18 @@ class _NearbyMapScreenState
         )),
       );
     }
+  }
+
+  Future<void> _openAppSettings() async {
+    await ref
+        .read(locationServiceProvider)
+        .openAppSettings();
+  }
+
+  Future<void> _openLocationSettings() async {
+    await ref
+        .read(locationServiceProvider)
+        .openLocationSettings();
   }
 
   void _setRadius(double radiusMeters) {
@@ -237,6 +254,9 @@ class _NearbyMapScreenState
         )
         .toList();
 
+    final hasStatusBanner =
+        _usingFallback || location.fromLastKnown;
+
     return Stack(
       children: [
         FlutterMap(
@@ -311,10 +331,17 @@ class _NearbyMapScreenState
             left: 12,
             right: 12,
             child: _buildFallbackBanner(context),
+          )
+        else if (location.fromLastKnown)
+          Positioned(
+            top: 64,
+            left: 12,
+            right: 12,
+            child: _buildLastKnownBanner(context),
           ),
         if (nearbyAsync.hasError)
           Positioned(
-            top: _usingFallback ? 116 : 64,
+            top: hasStatusBanner ? 116 : 64,
             left: 12,
             right: 12,
             child: _buildErrorBanner(
@@ -347,69 +374,161 @@ class _NearbyMapScreenState
   }
 
   Widget _buildRadiusBar() {
-    return Card(
-      margin: EdgeInsets.zero,
-      elevation: 4,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: 12,
-          vertical: 8,
-        ),
-        child: Wrap(
-          spacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            const Icon(
-              Icons.radar,
-              size: 20,
-            ),
-            const SizedBox(width: 4),
-            for (final radius in const [
-              5000.0,
-              10000.0,
-              25000.0,
-            ])
-              ChoiceChip(
-                label: Text(
-                  '${(radius / 1000).round()} km',
-                ),
-                selected: _radiusMeters == radius,
-                onSelected: (_) => _setRadius(radius),
-              ),
-          ],
-        ),
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: 12,
+        vertical: 10,
+      ),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.outline),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.08),
+            blurRadius: 14,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Wrap(
+        spacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          const Icon(
+            Icons.radar_rounded,
+            size: 19,
+            color: AppColors.brandGreen,
+          ),
+          const SizedBox(width: 2),
+          for (final radius in const [
+            5000.0,
+            10000.0,
+            25000.0,
+          ])
+            _radiusChip(radius),
+        ],
       ),
     );
   }
 
-  Widget _buildFallbackBanner(BuildContext context) {
-    final theme = Theme.of(context);
+  Widget _radiusChip(double radius) {
+    final selected = _radiusMeters == radius;
 
-    return Card(
-      margin: EdgeInsets.zero,
-      color: theme.colorScheme.secondaryContainer,
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Row(
-          children: [
-            Icon(
-              Icons.business_outlined,
-              color: theme
-                  .colorScheme.onSecondaryContainer,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                'Showing your organisation\'s saved location. '
-                'Allow location access for results around you.',
-                style: TextStyle(
-                  color: theme
-                      .colorScheme.onSecondaryContainer,
-                ),
+    return ChoiceChip(
+      label: Text('${(radius / 1000).round()} km'),
+      selected: selected,
+      showCheckmark: false,
+      onSelected: (_) => _setRadius(radius),
+      selectedColor: AppColors.brandGreen,
+      backgroundColor: AppColors.surface,
+      shape: StadiumBorder(
+        side: BorderSide(
+          color: selected
+              ? AppColors.brandGreen
+              : AppColors.outline,
+        ),
+      ),
+      labelStyle: TextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
+        color: selected ? Colors.white : AppColors.ink,
+      ),
+      padding: const EdgeInsets.symmetric(
+        horizontal: 9,
+        vertical: 5,
+      ),
+      visualDensity: VisualDensity.compact,
+    );
+  }
+
+  Widget _buildFallbackBanner(BuildContext context) {
+    final reason = _fallbackReason;
+
+    final message = switch (reason) {
+      LocationFailureReason.serviceDisabled =>
+        'Location services are off. Showing your organisation\'s '
+            'saved location.',
+      LocationFailureReason.permissionDenied ||
+      LocationFailureReason.permissionDeniedForever =>
+        'Location permission is off. Showing your organisation\'s '
+            'saved location.',
+      LocationFailureReason.unavailable =>
+        'No GPS fix. Showing your organisation\'s saved location.',
+      null =>
+        'Showing your organisation\'s saved location.',
+    };
+
+    final (actionLabel, action) = switch (reason) {
+      LocationFailureReason.serviceDisabled =>
+        ('Settings', _openLocationSettings),
+      LocationFailureReason.permissionDenied =>
+        ('Allow', _refresh),
+      LocationFailureReason.permissionDeniedForever =>
+        ('Settings', _openAppSettings),
+      _ => ('Retry', _refresh),
+    };
+
+    return _bannerCard(
+      background: AppColors.warningSoft,
+      child: Row(
+        children: [
+          const Icon(
+            Icons.business_outlined,
+            size: 20,
+            color: AppColors.amber,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              message,
+              style: const TextStyle(
+                fontSize: 12.5,
+                height: 1.4,
+                color: AppColors.ink,
               ),
             ),
-          ],
-        ),
+          ),
+          TextButton(
+            onPressed: action,
+            style: TextButton.styleFrom(
+              foregroundColor: AppColors.amber,
+              textStyle: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            child: Text(actionLabel),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLastKnownBanner(BuildContext context) {
+    return _bannerCard(
+      background: AppColors.warningSoft,
+      child: const Row(
+        children: [
+          Icon(
+            Icons.history_rounded,
+            size: 20,
+            color: AppColors.amber,
+          ),
+          SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Showing your last known location. '
+              'Turn on GPS or move near a window for an exact '
+              'position.',
+              style: TextStyle(
+                fontSize: 12.5,
+                height: 1.4,
+                color: AppColors.ink,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -418,70 +537,93 @@ class _NearbyMapScreenState
     BuildContext context,
     Object error,
   ) {
-    final theme = Theme.of(context);
-
-    return Card(
-      margin: EdgeInsets.zero,
-      color: theme.colorScheme.errorContainer,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          12,
-          10,
-          4,
-          10,
-        ),
-        child: Row(
-          children: [
-            Icon(
-              Icons.cloud_off_outlined,
-              color: theme.colorScheme.onErrorContainer,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                'Could not load nearby donations.\n$error',
-                style: TextStyle(
-                  color:
-                      theme.colorScheme.onErrorContainer,
-                ),
+    return _bannerCard(
+      background: AppColors.dangerSoft,
+      child: Row(
+        children: [
+          const Icon(
+            Icons.cloud_off_outlined,
+            size: 20,
+            color: AppColors.danger,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Could not load nearby donations.\n$error',
+              style: const TextStyle(
+                fontSize: 12.5,
+                height: 1.4,
+                color: AppColors.danger,
               ),
             ),
-            IconButton(
-              tooltip: 'Try again',
-              onPressed: _refresh,
-              icon: const Icon(Icons.refresh),
-            ),
-          ],
-        ),
+          ),
+          IconButton(
+            tooltip: 'Try again',
+            onPressed: _refresh,
+            color: AppColors.danger,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ],
       ),
     );
   }
 
   Widget _buildEmptyBanner(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Card(
-      margin: EdgeInsets.zero,
-      elevation: 4,
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Row(
-          children: [
-            Icon(
-              Icons.search_off,
-              color: theme.colorScheme.outline,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                'No donations with a pickup location within '
-                '${(_radiusMeters / 1000).round()} km. '
-                'Try a wider radius.',
+    return _bannerCard(
+      background: AppColors.surface,
+      elevated: true,
+      child: Row(
+        children: [
+          const Icon(
+            Icons.search_off_rounded,
+            size: 20,
+            color: AppColors.muted,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'No donations with a pickup location within '
+              '${(_radiusMeters / 1000).round()} km. '
+              'Try a wider radius.',
+              style: const TextStyle(
+                fontSize: 12.5,
+                height: 1.4,
+                color: AppColors.ink,
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
+    );
+  }
+
+  Widget _bannerCard({
+    required Color background,
+    required Widget child,
+    bool elevated = false,
+  }) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: elevated
+              ? AppColors.outline
+              : background,
+        ),
+        boxShadow: elevated
+            ? [
+                BoxShadow(
+                  color:
+                      Colors.black.withValues(alpha: 0.08),
+                  blurRadius: 14,
+                  offset: const Offset(0, 6),
+                ),
+              ]
+            : null,
+      ),
+      child: child,
     );
   }
 
@@ -490,87 +632,110 @@ class _NearbyMapScreenState
     ListingModel listing,
     LocationResult location,
   ) {
-    final theme = Theme.of(context);
-
-    return Card(
-      margin: EdgeInsets.zero,
-      elevation: 8,
-      clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Row(
-          crossAxisAlignment:
-              CrossAxisAlignment.start,
-          children: [
-            ListingImage(
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.outline),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.12),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: ListingImage(
               imageUrls: listing.imageUrls,
               width: 72,
               height: 72,
-              borderRadius: 10,
+              borderRadius: 12,
               cacheWidth: 144,
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment:
-                    CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    listing.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleSmall
-                        ?.copyWith(
-                      fontWeight: FontWeight.w700,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  listing.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.2,
+                    color: AppColors.ink,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '${listing.quantityKg} kg • '
+                  '${_formatCategory(listing.category)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.muted,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.near_me_outlined,
+                      size: 14,
+                      color: AppColors.brandGreen,
                     ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${listing.quantityKg} kg • '
-                    '${_formatCategory(listing.category)}',
-                    style: theme.textTheme.bodySmall,
-                  ),
-                  const SizedBox(height: 4),
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.near_me_outlined,
-                        size: 14,
-                        color:
-                            theme.colorScheme.primary,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
                         _distanceLabel(
                           listing,
                           location,
                         ),
-                        style: theme
-                            .textTheme.bodySmall
-                            ?.copyWith(
-                          color: theme
-                              .colorScheme.primary,
-                          fontWeight:
-                              FontWeight.w600,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.brandGreen,
                         ),
                       ),
-                    ],
-                  ),
-                ],
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          FilledButton(
+            onPressed: () {
+              context.push(
+                '/ngo/discover/listing/${listing.id}',
+                extra: listing,
+              );
+            },
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(0, 38),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 14,
+              ),
+              textStyle: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
               ),
             ),
-            const SizedBox(width: 8),
-            TextButton(
-              onPressed: () {
-                context.push(
-                  '/ngo/discover/listing/${listing.id}',
-                  extra: listing,
-                );
-              },
-              child: const Text('Details'),
-            ),
-          ],
-        ),
+            child: const Text('Details'),
+          ),
+        ],
       ),
     );
   }
@@ -593,28 +758,36 @@ class _NearbyMapScreenState
     BuildContext context,
     LocationResult? location,
   ) {
-    final theme = Theme.of(context);
     final failure = location?.failure;
 
     return ListView(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
       children: [
         const SizedBox(height: 60),
-        Icon(
-          failure ==
-                  LocationFailureReason.serviceDisabled
-              ? Icons.location_off_outlined
-              : Icons.location_disabled_outlined,
-          size: 60,
-          color: theme.colorScheme.error,
+        Center(
+          child: Container(
+            width: 84,
+            height: 84,
+            decoration: const BoxDecoration(
+              color: AppColors.warningSoft,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.location_off_outlined,
+              size: 38,
+              color: AppColors.gold,
+            ),
+          ),
         ),
-        const SizedBox(height: 16),
-        Text(
+        const SizedBox(height: 18),
+        const Text(
           'Location unavailable',
           textAlign: TextAlign.center,
-          style: theme.textTheme.headlineSmall
-              ?.copyWith(
-            fontWeight: FontWeight.bold,
+          style: TextStyle(
+            fontSize: 22,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.4,
+            color: AppColors.ink,
           ),
         ),
         const SizedBox(height: 8),
@@ -622,13 +795,18 @@ class _NearbyMapScreenState
           location?.message ??
               'We could not determine your current location.',
           textAlign: TextAlign.center,
-          style: theme.textTheme.bodyMedium,
+          style: const TextStyle(
+            fontSize: 13.5,
+            height: 1.5,
+            color: AppColors.muted,
+          ),
         ),
         const SizedBox(height: 24),
-        Center(
-          child: FilledButton.tonalIcon(
+        SizedBox(
+          height: 50,
+          child: FilledButton.icon(
             onPressed: _refresh,
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(Icons.refresh_rounded),
             label: const Text('Try again'),
           ),
         ),
@@ -639,7 +817,7 @@ class _NearbyMapScreenState
               onPressed: () => ref
                   .read(locationServiceProvider)
                   .openAppSettings(),
-              icon: const Icon(Icons.settings),
+              icon: const Icon(Icons.settings_outlined),
               label: const Text('Open app settings'),
             ),
           ),
@@ -650,7 +828,9 @@ class _NearbyMapScreenState
               onPressed: () => ref
                   .read(locationServiceProvider)
                   .openLocationSettings(),
-              icon: const Icon(Icons.location_on_outlined),
+              icon: const Icon(
+                Icons.location_on_outlined,
+              ),
               label: const Text(
                 'Open location settings',
               ),

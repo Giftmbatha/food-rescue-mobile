@@ -7,7 +7,9 @@ import 'models/claim_model.dart';
 
 import 'providers/auth_provider.dart';
 import 'providers/organization_setup_provider.dart';
+import 'providers/registration_provider.dart';
 
+import 'screens/auth/onboarding_screen.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/auth/register_screen.dart';
 import 'screens/auth/organization_setup_screen.dart';
@@ -29,95 +31,129 @@ import 'screens/ngo/profile_screen.dart';
 import 'screens/ngo/listing_details_screen.dart';
 import 'screens/ngo/claim_food_screen.dart';
 import 'screens/ngo/claim_details_screen.dart';
+import 'screens/ngo/sync_queue_screen.dart';
 
 import 'screens/notifications/notification_center_screen.dart';
 
-final routerProvider =
-Provider<GoRouter>((ref) {
-  final authAsync =
-  ref.watch(authProvider);
+OrganizationRole _registrationRole(GoRouterState state) {
+  final query =
+      state.uri.queryParameters['role']?.toUpperCase();
 
-  return GoRouter(
-    initialLocation: '/login',
+  if (query == 'NGO') {
+    return OrganizationRole.ngo;
+  }
+
+  if (query == 'DONOR') {
+    return OrganizationRole.donor;
+  }
+
+  final extra = state.extra;
+
+  if (extra is OrganizationRole) {
+    return extra;
+  }
+
+  return OrganizationRole.donor;
+}
+
+final routerProvider = Provider<GoRouter>((ref) {
+  // Keep one router instance for the life of the app and refresh its
+  // redirects when auth/registration changes. Recreating the router used to
+  // reset the navigation stack mid-registration.
+  final refresh = ValueNotifier<int>(0);
+  ref.onDispose(refresh.dispose);
+
+  ref.listen(authProvider, (_, __) => refresh.value++);
+  ref.listen(
+    registrationCompletedProvider,
+    (_, __) => refresh.value++,
+  );
+
+  final router = GoRouter(
+    initialLocation: '/onboarding',
+    refreshListenable: refresh,
 
     redirect: (context, state) {
-      final auth =
-          authAsync.value;
+      final authAsync = ref.read(authProvider);
+      final auth = authAsync.value;
 
-      if (authAsync.isLoading) {
+      if (authAsync.isLoading || auth == null) {
         return null;
       }
 
-      if (auth == null) {
-        return '/login';
+      final location = state.matchedLocation;
+
+      final isPublicRoute =
+          location == '/onboarding' ||
+              location == '/login' ||
+              location == '/register' ||
+              location == '/organization-setup';
+
+      // The success screen is shown on /register after the profile is saved.
+      if (ref.read(registrationCompletedProvider) &&
+          location == '/register') {
+        return null;
       }
 
-      final location =
-          state.matchedLocation;
+      if (auth.needsOrganizationSetup) {
+        if (location == '/register' ||
+            location == '/organization-setup') {
+          return null;
+        }
 
-      final isAuthRoute =
-          location == '/login' ||
-              location == '/register';
-
-      final isSetupRoute =
-          location == '/organization-setup';
-
-      if (!auth.isAuthenticated &&
-          !isAuthRoute) {
-        return '/login';
-      }
-
-      if (auth.isAuthenticated &&
-          auth.needsOrganizationSetup &&
-          !isSetupRoute) {
         return '/organization-setup';
       }
 
-      if (auth.isAuthenticated &&
-          auth.hasOrganizationProfile &&
-          isAuthRoute) {
-        return auth.user?.role == 'DONOR'
-            ? '/donor/home'
-            : '/ngo/discover';
+      if (auth.isAuthenticated) {
+        if (isPublicRoute) {
+          return auth.user?.role == 'DONOR'
+              ? '/donor/home'
+              : '/ngo/discover';
+        }
+
+        return null;
       }
 
-      return null;
+      if (isPublicRoute) {
+        return null;
+      }
+
+      return '/login';
     },
 
     routes: [
       // ----------------------------------------------------------
-      // AUTHENTICATION
+      // ONBOARDING AND AUTHENTICATION
       // ----------------------------------------------------------
 
       GoRoute(
+        path: '/onboarding',
+        builder: (_, __) => const OnboardingScreen(),
+      ),
+
+      GoRoute(
         path: '/login',
-        builder: (_, __) =>
-        const LoginScreen(),
+        builder: (_, __) => const LoginScreen(),
       ),
 
       GoRoute(
         path: '/register',
-        builder: (_, __) =>
-        const RegisterScreen(),
+        builder: (_, state) => RegisterScreen(
+          role: _registrationRole(state),
+        ),
       ),
 
       GoRoute(
         path: '/organization-setup',
         builder: (context, state) {
-          final role =
-          state.extra
-          as OrganizationRole?;
+          final role = state.extra as OrganizationRole?;
 
-          final userRole =
-          ref.read(
-            userRoleProvider,
-          );
+          final userRole = ref.read(userRoleProvider);
 
-          final resolvedRole =
-              role ??
-                  (userRole == 'DONOR'
-                      ? OrganizationRole.donor
-                      : OrganizationRole.ngo);
+          final resolvedRole = role ??
+              (userRole == 'DONOR'
+                  ? OrganizationRole.donor
+                  : OrganizationRole.ngo);
 
           return OrganizationSetupScreen(
             role: resolvedRole,
@@ -131,13 +167,12 @@ Provider<GoRouter>((ref) {
 
       StatefulShellRoute.indexedStack(
         builder: (
-            context,
-            state,
-            navigationShell,
-            ) {
+          context,
+          state,
+          navigationShell,
+        ) {
           return DonorShell(
-            navigationShell:
-            navigationShell,
+            navigationShell: navigationShell,
           );
         },
         branches: [
@@ -149,8 +184,7 @@ Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: '/donor/home',
-                builder: (_, __) =>
-                const DonorHomeScreen(),
+                builder: (_, __) => const DonorHomeScreen(),
               ),
             ],
           ),
@@ -163,8 +197,7 @@ Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: '/donor/donations',
-                builder: (_, __) =>
-                const MyDonationsScreen(),
+                builder: (_, __) => const MyDonationsScreen(),
               ),
             ],
           ),
@@ -177,7 +210,8 @@ Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: '/donor/claims',
-                builder: (_, __) => const IncomingClaimsScreen(),
+                builder: (_, __) =>
+                    const IncomingClaimsScreen(),
               ),
             ],
           ),
@@ -190,7 +224,8 @@ Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: '/donor/notifications',
-                builder: (_, __) => const NotificationCenterScreen(),
+                builder: (_, __) =>
+                    const NotificationCenterScreen(),
               ),
             ],
           ),
@@ -203,13 +238,12 @@ Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: '/donor/profile',
-                builder: (_, __) =>
-                const ProfileScreen(),
+                builder: (_, __) => const ProfileScreen(),
                 routes: [
                   GoRoute(
                     path: 'edit',
                     builder: (_, __) =>
-                    const EditProfileScreen(),
+                        const EditProfileScreen(),
                   ),
                 ],
               ),
@@ -225,7 +259,7 @@ Provider<GoRouter>((ref) {
       GoRoute(
         path: '/donor/create-listing',
         builder: (_, __) =>
-        const CreateListingScreen(),
+            const CreateListingScreen(),
       ),
 
       GoRoute(
@@ -245,13 +279,12 @@ Provider<GoRouter>((ref) {
 
       StatefulShellRoute.indexedStack(
         builder: (
-            context,
-            state,
-            navigationShell,
-            ) {
+          context,
+          state,
+          navigationShell,
+        ) {
           return NgoShell(
-            navigationShell:
-            navigationShell,
+            navigationShell: navigationShell,
           );
         },
         branches: [
@@ -268,7 +301,8 @@ Provider<GoRouter>((ref) {
                   GoRoute(
                     path: 'listing/:id',
                     builder: (_, state) {
-                      final listing = state.extra as ListingModel;
+                      final listing =
+                          state.extra as ListingModel;
 
                       return ListingDetailsScreen(
                         listing: listing,
@@ -278,7 +312,8 @@ Provider<GoRouter>((ref) {
                       GoRoute(
                         path: 'claim',
                         builder: (_, state) {
-                          final listing = state.extra as ListingModel;
+                          final listing =
+                              state.extra as ListingModel;
 
                           return ClaimFoodScreen(
                             listing: listing,
@@ -300,8 +335,7 @@ Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: '/ngo/claims',
-                builder: (_, __) =>
-                const MyClaimsScreen(),
+                builder: (_, __) => const MyClaimsScreen(),
               ),
             ],
           ),
@@ -314,7 +348,8 @@ Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: '/ngo/notifications',
-                builder: (_, __) => const NotificationCenterScreen(),
+                builder: (_, __) =>
+                    const NotificationCenterScreen(),
               ),
             ],
           ),
@@ -328,7 +363,7 @@ Provider<GoRouter>((ref) {
               GoRoute(
                 path: '/ngo/profile',
                 builder: (_, __) =>
-                const NgoProfileScreen(),
+                    const NgoProfileScreen(),
               ),
             ],
           ),
@@ -341,8 +376,16 @@ Provider<GoRouter>((ref) {
 
       GoRoute(
         path: '/ngo/map',
-        builder: (_, __) =>
-        const NearbyMapScreen(),
+        builder: (_, __) => const NearbyMapScreen(),
+      ),
+
+      // ------------------------------------------------------
+      // NGO OFFLINE SYNC QUEUE
+      // ------------------------------------------------------
+
+      GoRoute(
+        path: '/ngo/sync',
+        builder: (_, __) => const SyncQueueScreen(),
       ),
 
       // ------------------------------------------------------
@@ -361,4 +404,8 @@ Provider<GoRouter>((ref) {
       ),
     ],
   );
+
+  ref.onDispose(router.dispose);
+
+  return router;
 });

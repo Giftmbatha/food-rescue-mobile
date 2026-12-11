@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../core/theme/app_colors.dart';
+
 /// Shared image widget for food listings.
 ///
 /// Handles the three states every listing image needs:
@@ -89,7 +91,7 @@ class ListingImage extends StatelessWidget {
     return Container(
       width: width,
       height: height,
-      color: Colors.grey.shade200,
+      color: AppColors.mint,
       alignment: Alignment.center,
       child: child,
     );
@@ -103,14 +105,14 @@ class ListingImage extends StatelessWidget {
       width: width,
       height: height,
       decoration: BoxDecoration(
-        color: Colors.grey.shade200,
+        color: AppColors.mint,
         borderRadius: BorderRadius.circular(borderRadius),
       ),
       alignment: Alignment.center,
       child: Icon(
         showError ? Icons.broken_image_outlined : placeholderIcon,
         size: resolvedIconSize,
-        color: Colors.grey,
+        color: AppColors.leaf,
       ),
     );
   }

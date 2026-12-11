@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/theme/app_colors.dart';
 import '../../providers/notification_provider.dart';
 
 class NgoShell extends ConsumerWidget {
@@ -38,45 +39,94 @@ class NgoShell extends ConsumerWidget {
         0;
 
     return Scaffold(
+      backgroundColor: AppColors.mint,
       body: navigationShell,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: navigationShell.currentIndex,
-        onDestinationSelected: (index) =>
-            _onItemTapped(index, ref),
-        destinations: [
-          const NavigationDestination(
-            icon: Icon(Icons.explore_outlined),
-            selectedIcon: Icon(Icons.explore),
-            label: 'Discover',
+      bottomNavigationBar: DecoratedBox(
+        decoration: const BoxDecoration(
+          color: AppColors.surface,
+          border: Border(
+            top: BorderSide(color: AppColors.outline),
           ),
-          const NavigationDestination(
-            icon: Icon(Icons.assignment_outlined),
-            selectedIcon: Icon(Icons.assignment),
-            label: 'My Claims',
+        ),
+        child: NavigationBarTheme(
+          data: NavigationBarThemeData(
+            backgroundColor: AppColors.surface,
+            surfaceTintColor: Colors.transparent,
+            indicatorColor: Colors.transparent,
+            elevation: 0,
+            height: 66,
+            labelTextStyle:
+                WidgetStateProperty.resolveWith((states) {
+              final selected = states.contains(
+                WidgetState.selected,
+              );
+
+              return TextStyle(
+                fontSize: 11,
+                fontWeight: selected
+                    ? FontWeight.w700
+                    : FontWeight.w500,
+                color: selected
+                    ? AppColors.brandGreen
+                    : AppColors.muted,
+              );
+            }),
+            iconTheme:
+                WidgetStateProperty.resolveWith((states) {
+              final selected = states.contains(
+                WidgetState.selected,
+              );
+
+              return IconThemeData(
+                size: 24,
+                color: selected
+                    ? AppColors.brandGreen
+                    : AppColors.muted,
+              );
+            }),
           ),
-          NavigationDestination(
-            icon: Badge.count(
-              count: unreadCount,
-              isLabelVisible: unreadCount > 0,
-              child: const Icon(
-                Icons.notifications_outlined,
+          child: NavigationBar(
+            selectedIndex: navigationShell.currentIndex,
+            onDestinationSelected: (index) =>
+                _onItemTapped(index, ref),
+            destinations: [
+              const NavigationDestination(
+                icon: Icon(Icons.explore_outlined),
+                selectedIcon: Icon(Icons.explore),
+                label: 'Discover',
               ),
-            ),
-            selectedIcon: Badge.count(
-              count: unreadCount,
-              isLabelVisible: unreadCount > 0,
-              child: const Icon(
-                Icons.notifications,
+              const NavigationDestination(
+                icon: Icon(Icons.assignment_outlined),
+                selectedIcon: Icon(Icons.assignment),
+                label: 'Claims',
               ),
-            ),
-            label: 'Alerts',
+              NavigationDestination(
+                icon: Badge.count(
+                  count: unreadCount,
+                  isLabelVisible: unreadCount > 0,
+                  backgroundColor: AppColors.brandGreen,
+                  child: const Icon(
+                    Icons.notifications_outlined,
+                  ),
+                ),
+                selectedIcon: Badge.count(
+                  count: unreadCount,
+                  isLabelVisible: unreadCount > 0,
+                  backgroundColor: AppColors.brandGreen,
+                  child: const Icon(
+                    Icons.notifications,
+                  ),
+                ),
+                label: 'Alerts',
+              ),
+              const NavigationDestination(
+                icon: Icon(Icons.person_outline),
+                selectedIcon: Icon(Icons.person),
+                label: 'Profile',
+              ),
+            ],
           ),
-          const NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            selectedIcon: Icon(Icons.person),
-            label: 'Profile',
-          ),
-        ],
+        ),
       ),
     );
   }

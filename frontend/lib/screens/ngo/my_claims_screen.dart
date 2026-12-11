@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/theme/app_colors.dart';
 import '../../models/claim_model.dart';
 import '../../providers/claim_provider.dart';
+import '../../widgets/ngo_ui.dart';
 
 class MyClaimsScreen extends ConsumerStatefulWidget {
   const MyClaimsScreen({super.key});
@@ -33,38 +35,85 @@ class _MyClaimsScreenState
     final state = ref.watch(claimProvider);
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('My Claims'),
+      backgroundColor: AppColors.mint,
+      body: SafeArea(
+        bottom: false,
+        child: RefreshIndicator(
+          color: AppColors.brandGreen,
+          onRefresh: _refresh,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+            children: [
+              NgoTabHeader(
+                title: 'My Claims',
+                subtitle:
+                    'Track every rescue you have claimed.',
+                trailing: [
+                  if (state.claims.isNotEmpty)
+                    NgoPill(
+                      label: '${state.claims.length} total',
+                      background: AppColors.surface,
+                      foreground: AppColors.muted,
+                      borderColor: AppColors.outline,
+                    ),
+                ],
+              ),
+              const SizedBox(height: 20),
+              ..._buildContent(state),
+            ],
+          ),
+        ),
       ),
-      body: _buildBody(state),
     );
   }
 
-  Widget _buildBody(ClaimState state) {
+  List<Widget> _buildContent(ClaimState state) {
     if (state.isLoading && state.claims.isEmpty) {
-      return const Center(
-        child: CircularProgressIndicator(),
-      );
+      return const [_LoadingCard()];
     }
 
     if (state.error != null && state.claims.isEmpty) {
-      return _buildError(state.error!);
+      return [
+        NgoEmptyState(
+          icon: Icons.cloud_off_outlined,
+          title: 'Unable to load claims',
+          message:
+              'Check your connection and try again.\n'
+              '${_shortError(state.error!)}',
+          iconColor: AppColors.danger,
+          iconBackground: AppColors.dangerSoft,
+          action: FilledButton.icon(
+            onPressed: _refresh,
+            icon: const Icon(Icons.refresh_rounded),
+            label: const Text('Try again'),
+          ),
+        ),
+      ];
     }
 
     if (state.claims.isEmpty) {
-      return _buildEmptyState();
+      return [
+        NgoEmptyState(
+          icon: Icons.assignment_outlined,
+          title: 'No claims yet',
+          message:
+              'Food you claim from donors will appear here so '
+              'you can follow each pickup.',
+          action: FilledButton.icon(
+            onPressed: () => context.go('/ngo/discover'),
+            icon: const Icon(Icons.explore_outlined),
+            label: const Text('Discover Food'),
+          ),
+        ),
+      ];
     }
 
-    return RefreshIndicator(
-      onRefresh: _refresh,
-      child: ListView.builder(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(16),
-        itemCount: state.claims.length,
-        itemBuilder: (context, index) {
-          final claim = state.claims[index];
-
-          return _ClaimCard(
+    return [
+      for (final claim in state.claims)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: _ClaimCard(
             claim: claim,
             onTap: () {
               context.push(
@@ -72,87 +121,45 @@ class _MyClaimsScreenState
                 extra: claim,
               );
             },
-          );
-        },
-      ),
-    );
+          ),
+        ),
+    ];
   }
 
-  Widget _buildError(String error) {
-    return RefreshIndicator(
-      onRefresh: _refresh,
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(24),
-        children: [
-          const SizedBox(height: 100),
-          const Icon(
-            Icons.error_outline,
-            size: 56,
-          ),
-          const SizedBox(height: 16),
-          const Text(
-            'Unable to load claims',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            error,
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 20),
-          Center(
-            child: ElevatedButton(
-              onPressed: _refresh,
-              child: const Text('Try Again'),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  String _shortError(String error) {
+    final text = error.replaceFirst('Exception: ', '');
 
-  Widget _buildEmptyState() {
-    return RefreshIndicator(
-      onRefresh: _refresh,
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(24),
+    return text.length > 120 ? '${text.substring(0, 120)}...' : text;
+  }
+}
+
+class _LoadingCard extends StatelessWidget {
+  const _LoadingCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 46),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.outline),
+      ),
+      child: const Column(
         children: [
-          const SizedBox(height: 100),
-          const Icon(
-            Icons.assignment_outlined,
-            size: 64,
-          ),
-          const SizedBox(height: 20),
-          const Text(
-            'No claims yet',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.bold,
+          SizedBox(
+            width: 26,
+            height: 26,
+            child: CircularProgressIndicator(
+              strokeWidth: 2.4,
             ),
           ),
-          const SizedBox(height: 8),
+          SizedBox(height: 12),
           Text(
-            'Food you claim from donors will appear here.',
-            textAlign: TextAlign.center,
+            'Loading your claims...',
             style: TextStyle(
-              color: Colors.grey.shade600,
-            ),
-          ),
-          const SizedBox(height: 24),
-          Center(
-            child: ElevatedButton.icon(
-              onPressed: () {
-                context.go('/ngo/discover');
-              },
-              icon: const Icon(Icons.explore_outlined),
-              label: const Text('Discover Food'),
+              fontSize: 13,
+              color: AppColors.muted,
             ),
           ),
         ],
@@ -162,132 +169,133 @@ class _MyClaimsScreenState
 }
 
 class _ClaimCard extends StatelessWidget {
-  final ClaimModel claim;
-  final VoidCallback onTap;
-
   const _ClaimCard({
     required this.claim,
     required this.onTap,
   });
 
+  final ClaimModel claim;
+  final VoidCallback onTap;
+
   @override
   Widget build(BuildContext context) {
-    final listingTitle =
-        claim.listingTitle ?? 'Food Listing';
-
+    final listingTitle = claim.listingTitle ?? 'Food Listing';
     final organizationName =
         claim.ngoOrgName ?? 'Organization';
 
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
+    return Material(
+      color: AppColors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: const BorderSide(color: AppColors.outline),
+      ),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(
-            crossAxisAlignment:
-            CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 crossAxisAlignment:
-                CrossAxisAlignment.start,
+                    CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: Text(
-                      listingTitle,
-                      style: const TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
+                  const NgoIconTile(
+                    icon: Icons.volunteer_activism_outlined,
+                    size: 44,
                   ),
-
                   const SizedBox(width: 12),
-
-                  _StatusBadge(
-                    status: claim.status,
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 10),
-
-              Row(
-                children: [
-                  Icon(
-                    Icons.business_outlined,
-                    size: 18,
-                    color: Colors.grey.shade700,
-                  ),
-                  const SizedBox(width: 8),
                   Expanded(
-                    child: Text(
-                      organizationName,
-                      style: TextStyle(
-                        color: Colors.grey.shade700,
-                      ),
+                    child: Column(
+                      crossAxisAlignment:
+                          CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          listingTitle,
+                          maxLines: 2,
+                          overflow:
+                              TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w700,
+                            height: 1.25,
+                            letterSpacing: -0.2,
+                            color: AppColors.ink,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          organizationName,
+                          maxLines: 1,
+                          overflow:
+                              TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            color: AppColors.muted,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
+                  const SizedBox(width: 8),
+                  ClaimStatusBadge(status: claim.status),
                 ],
               ),
-
-              const SizedBox(height: 8),
-
+              const SizedBox(height: 14),
               Row(
                 children: [
-                  Icon(
+                  const Icon(
                     Icons.calendar_month_outlined,
-                    size: 18,
-                    color: Colors.grey.shade700,
+                    size: 15,
+                    color: AppColors.muted,
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 6),
                   Text(
                     _formatDateTime(
                       claim.proposedPickupTime,
                     ),
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: AppColors.muted,
+                    ),
                   ),
                 ],
               ),
-
               if (claim.message != null &&
                   claim.message!.isNotEmpty) ...[
                 const SizedBox(height: 10),
-
                 Text(
                   claim.message!,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: Colors.grey.shade600,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    height: 1.45,
+                    color: AppColors.muted,
                   ),
                 ),
               ],
-
-              const SizedBox(height: 12),
-
+              const SizedBox(height: 14),
+              const Divider(height: 1),
+              const SizedBox(height: 10),
               Row(
                 mainAxisAlignment:
-                MainAxisAlignment.end,
-                children: [
+                    MainAxisAlignment.end,
+                children: const [
                   Text(
                     'View details',
                     style: TextStyle(
-                      color: Theme.of(context)
-                          .colorScheme
-                          .primary,
-                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.brandGreen,
                     ),
                   ),
-
-                  const SizedBox(width: 4),
-
+                  SizedBox(width: 4),
                   Icon(
-                    Icons.arrow_forward_ios,
-                    size: 14,
-                    color: Theme.of(context)
-                        .colorScheme
-                        .primary,
+                    Icons.arrow_forward_rounded,
+                    size: 17,
+                    color: AppColors.brandGreen,
                   ),
                 ],
               ),
@@ -298,9 +306,7 @@ class _ClaimCard extends StatelessWidget {
     );
   }
 
-  static String _formatDateTime(
-      DateTime? dateTime,
-      ) {
+  static String _formatDateTime(DateTime? dateTime) {
     if (dateTime == null) {
       return 'Pickup time not specified';
     }
@@ -315,71 +321,5 @@ class _ClaimCard extends StatelessWidget {
         '${dateTime.minute.toString().padLeft(2, '0')}';
 
     return '$date at $time';
-  }
-}
-
-class _StatusBadge extends StatelessWidget {
-  final String status;
-
-  const _StatusBadge({
-    required this.status,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final normalized = status.toUpperCase();
-
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 10,
-        vertical: 6,
-      ),
-      decoration: BoxDecoration(
-        color: _statusColor(normalized)
-            .withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Text(
-        _formatStatus(normalized),
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.bold,
-          color: _statusColor(normalized),
-        ),
-      ),
-    );
-  }
-
-  Color _statusColor(String status) {
-    switch (status) {
-      case 'APPROVED':
-        return Colors.green;
-      case 'COMPLETED':
-        return Colors.blue;
-      case 'REJECTED':
-        return Colors.red;
-      case 'CANCELLED':
-        return Colors.grey;
-      case 'PENDING':
-      default:
-        return Colors.orange;
-    }
-  }
-
-  String _formatStatus(String status) {
-    switch (status) {
-      case 'APPROVED':
-        return 'Approved';
-      case 'COMPLETED':
-        return 'Completed';
-      case 'REJECTED':
-        return 'Rejected';
-      case 'CANCELLED':
-        return 'Cancelled';
-      case 'PENDING':
-        return 'Pending';
-      default:
-        return status;
-    }
   }
 }
