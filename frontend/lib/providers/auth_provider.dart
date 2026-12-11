@@ -243,6 +243,7 @@ class Auth extends _$Auth {
               payload['address'].toString(),
           contactPerson:
               payload['contactPerson'].toString(),
+          phone: payload['phone']?.toString(),
           latitude:
               payload['latitude'] as double?,
           longitude:

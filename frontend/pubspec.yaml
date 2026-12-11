@@ -16,6 +16,9 @@ dependencies:
   geolocator: ^14.0.2
   image_picker: ^1.2.0
   intl: ^0.20.2
+  flutter_map: ^8.4.0
+  latlong2: ^0.10.1
+  url_launcher: ^6.3.3
 
 dev_dependencies:
   flutter_test:

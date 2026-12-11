@@ -21,13 +21,18 @@ FutureProvider<List<ListingModel>>((ref) {
 final nearbyListingsProvider =
 FutureProvider.family<
     List<ListingModel>,
-    ({double latitude, double longitude})>(
+    ({
+      double latitude,
+      double longitude,
+      double distanceMeters,
+    })>(
       (ref, location) {
     return ref
         .read(listingRepositoryProvider)
         .getNearbyListings(
       latitude: location.latitude,
       longitude: location.longitude,
+      distanceMeters: location.distanceMeters,
     );
   },
 );
