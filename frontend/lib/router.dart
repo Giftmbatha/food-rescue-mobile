@@ -22,12 +22,14 @@ import 'screens/donor/edit_profile_screen.dart';
 import 'screens/donor/create_listing_screen.dart';
 import 'screens/donor/incoming_claims_screen.dart';
 import 'screens/donor/incoming_claim_details_screen.dart';
+import 'screens/donor/sync_queue_screen.dart';
 
 import 'screens/ngo/discover_screen.dart';
 import 'screens/ngo/nearby_map_screen.dart';
 import 'screens/ngo/ngo_shell.dart';
 import 'screens/ngo/my_claims_screen.dart';
 import 'screens/ngo/profile_screen.dart';
+import 'screens/ngo/edit_profile_screen.dart';
 import 'screens/ngo/listing_details_screen.dart';
 import 'screens/ngo/claim_food_screen.dart';
 import 'screens/ngo/claim_details_screen.dart';
@@ -263,6 +265,23 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
 
       GoRoute(
+        path: '/donor/edit-listing',
+        builder: (_, state) {
+          final listing = state.extra as ListingModel;
+
+          return CreateListingScreen(
+            listing: listing,
+          );
+        },
+      ),
+
+      GoRoute(
+        path: '/donor/sync',
+        builder: (_, __) =>
+            const DonorSyncQueueScreen(),
+      ),
+
+      GoRoute(
         path: '/donor/claim/:id',
         builder: (_, state) {
           final claim = state.extra as ClaimModel;
@@ -364,6 +383,13 @@ final routerProvider = Provider<GoRouter>((ref) {
                 path: '/ngo/profile',
                 builder: (_, __) =>
                     const NgoProfileScreen(),
+                routes: [
+                  GoRoute(
+                    path: 'edit',
+                    builder: (_, __) =>
+                        const NgoEditProfileScreen(),
+                  ),
+                ],
               ),
             ],
           ),

@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/theme/app_colors.dart';
 import '../../models/claim_model.dart';
 import '../../providers/claim_provider.dart';
+import '../../widgets/ngo_ui.dart';
 
 class IncomingClaimDetailsScreen extends ConsumerStatefulWidget {
   final ClaimModel claim;
@@ -19,7 +21,6 @@ class IncomingClaimDetailsScreen extends ConsumerStatefulWidget {
 
 class _IncomingClaimDetailsScreenState
     extends ConsumerState<IncomingClaimDetailsScreen> {
-
   Future<void> _approveClaim() async {
     final claimId = widget.claim.id;
 
@@ -41,9 +42,9 @@ class _IncomingClaimDetailsScreenState
     final success = await ref
         .read(claimProvider.notifier)
         .approveClaim(
-      claimId: claimId,
-      donorResponse: response,
-    );
+          claimId: claimId,
+          donorResponse: response,
+        );
 
     if (!mounted) return;
 
@@ -53,8 +54,7 @@ class _IncomingClaimDetailsScreenState
       Navigator.of(context).pop();
     } else {
       _showMessage(
-        ref.read(claimProvider).error ??
-            'Unable to approve claim.',
+        ref.read(claimProvider).error ?? 'Unable to approve claim.',
       );
     }
   }
@@ -80,9 +80,9 @@ class _IncomingClaimDetailsScreenState
     final success = await ref
         .read(claimProvider.notifier)
         .rejectClaim(
-      claimId: claimId,
-      donorResponse: response,
-    );
+          claimId: claimId,
+          donorResponse: response,
+        );
 
     if (!mounted) return;
 
@@ -92,8 +92,7 @@ class _IncomingClaimDetailsScreenState
       Navigator.of(context).pop();
     } else {
       _showMessage(
-        ref.read(claimProvider).error ??
-            'Unable to reject claim.',
+        ref.read(claimProvider).error ?? 'Unable to reject claim.',
       );
     }
   }
@@ -164,210 +163,306 @@ class _IncomingClaimDetailsScreenState
     final isPending = status == 'PENDING';
 
     return Scaffold(
+      backgroundColor: AppColors.mint,
       appBar: AppBar(
+        backgroundColor: AppColors.mint,
+        surfaceTintColor: Colors.transparent,
         title: const Text('Claim Details'),
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _buildHeader(claim),
-
-            const SizedBox(height: 20),
-
-            _buildSection(
-              title: 'NGO',
-              icon: Icons.business_outlined,
-              children: [
-                _InfoRow(
-                  label: 'Organization',
-                  value: claim.ngoOrgName ?? 'Unknown',
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+        children: [
+          _buildHero(claim),
+          const SizedBox(height: 16),
+          NgoSectionCard(
+            title: 'NGO Request',
+            children: [
+              NgoInfoRow(
+                icon: Icons.business_outlined,
+                label: 'Organization',
+                value: claim.ngoOrgName ?? 'Unknown',
+              ),
+              NgoInfoRow(
+                icon: Icons.schedule_rounded,
+                label: 'Requested pickup',
+                value: claim.proposedPickupTime == null
+                    ? 'Not specified'
+                    : _formatDateTime(claim.proposedPickupTime!),
+                padding: EdgeInsets.zero,
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          NgoSectionCard(
+            title: 'Food Listing',
+            children: [
+              NgoInfoRow(
+                icon: Icons.restaurant_outlined,
+                label: 'Food',
+                value: claim.listingTitle ?? 'Unknown',
+              ),
+              NgoInfoRow(
+                icon: Icons.category_outlined,
+                label: 'Category',
+                value: claim.category == null
+                    ? 'Unknown'
+                    : formatCategoryLabel(claim.category!),
+              ),
+              if (claim.quantityKg != null)
+                NgoInfoRow(
+                  icon: Icons.scale_outlined,
+                  label: 'Quantity',
+                  value: '${_quantityLabel(claim.quantityKg!)} kg',
                 ),
-              ],
-            ),
-
+              if (claim.expiryDate != null)
+                NgoInfoRow(
+                  icon: Icons.event_busy_outlined,
+                  label: 'Best before',
+                  value: _formatDate(claim.expiryDate!),
+                  padding: EdgeInsets.zero,
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          NgoSectionCard(
+            title: 'Pickup',
+            children: [
+              if (claim.pickupAddress != null)
+                NgoInfoRow(
+                  icon: Icons.location_on_outlined,
+                  label: 'Address',
+                  value: claim.pickupAddress!,
+                ),
+              if (claim.pickupWindow != null)
+                NgoInfoRow(
+                  icon: Icons.access_time_rounded,
+                  label: 'Pickup window',
+                  value: claim.pickupWindow!,
+                  padding: EdgeInsets.zero,
+                ),
+            ],
+          ),
+          if (claim.message != null && claim.message!.trim().isNotEmpty) ...[
             const SizedBox(height: 16),
-
-            _buildSection(
-              title: 'Food Listing',
-              icon: Icons.restaurant_outlined,
-              children: [
-                _InfoRow(
-                  label: 'Food',
-                  value: claim.listingTitle ?? 'Unknown',
-                ),
-                _InfoRow(
-                  label: 'Category',
-                  value: claim.category ?? 'Unknown',
-                ),
-                if (claim.quantityKg != null)
-                  _InfoRow(
-                    label: 'Quantity',
-                    value:
-                    '${claim.quantityKg!.toStringAsFixed(1)} kg',
-                  ),
-                if (claim.expiryDate != null)
-                  _InfoRow(
-                    label: 'Expiry',
-                    value: _formatDate(
-                      claim.expiryDate!,
-                    ),
-                  ),
-              ],
+            _buildNoteCard(
+              icon: Icons.chat_bubble_outline_rounded,
+              title: 'Message from the NGO',
+              message: claim.message!,
             ),
-
-            const SizedBox(height: 16),
-
-            _buildSection(
-              title: 'Pickup',
-              icon: Icons.local_shipping_outlined,
-              children: [
-                if (claim.pickupAddress != null)
-                  _InfoRow(
-                    label: 'Address',
-                    value: claim.pickupAddress!,
-                  ),
-                if (claim.pickupWindow != null)
-                  _InfoRow(
-                    label: 'Pickup window',
-                    value: claim.pickupWindow!,
-                  ),
-                if (claim.proposedPickupTime != null)
-                  _InfoRow(
-                    label: 'Requested time',
-                    value: _formatDateTime(
-                      claim.proposedPickupTime!,
-                    ),
-                  ),
-              ],
-            ),
-
-            if (claim.message != null &&
-                claim.message!.trim().isNotEmpty) ...[
-              const SizedBox(height: 16),
-              _buildSection(
-                title: 'NGO Message',
-                icon: Icons.message_outlined,
-                children: [
-                  Text(claim.message!),
-                ],
-              ),
-            ],
-
-            if (claim.donorResponse != null &&
-                claim.donorResponse!.trim().isNotEmpty) ...[
-              const SizedBox(height: 16),
-              _buildSection(
-                title: 'Your Response',
-                icon: Icons.reply_outlined,
-                children: [
-                  Text(claim.donorResponse!),
-                ],
-              ),
-            ],
-
-            if (isPending) ...[
-              const SizedBox(height: 24),
-
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: state.isSubmitting
-                          ? null
-                          : _rejectClaim,
-                      icon: const Icon(
-                        Icons.close,
-                      ),
-                      label: const Text('Reject'),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: FilledButton.icon(
-                      onPressed: state.isSubmitting
-                          ? null
-                          : _approveClaim,
-                      icon: const Icon(
-                        Icons.check,
-                      ),
-                      label: const Text('Approve'),
-                    ),
-                  ),
-                ],
-              ),
-            ],
           ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildHeader(ClaimModel claim) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
+          if (claim.donorResponse != null &&
+              claim.donorResponse!.trim().isNotEmpty) ...[
+            const SizedBox(height: 16),
+            _buildNoteCard(
+              icon: Icons.reply_rounded,
+              title: 'Your response',
+              message: claim.donorResponse!,
+            ),
+          ],
+          if (isPending) ...[
+            const SizedBox(height: 24),
             Row(
               children: [
                 Expanded(
-                  child: Text(
-                    claim.listingTitle ?? 'Food Claim',
-                    style: const TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
+                  child: SizedBox(
+                    height: 52,
+                    child: OutlinedButton.icon(
+                      onPressed:
+                          state.isSubmitting ? null : _rejectClaim,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.danger,
+                        side: const BorderSide(
+                          color: AppColors.danger,
+                        ),
+                      ),
+                      icon: const Icon(Icons.close_rounded, size: 19),
+                      label: const Text('Reject'),
                     ),
                   ),
                 ),
-                _StatusBadge(
-                  status: claim.status,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: SizedBox(
+                    height: 52,
+                    child: FilledButton.icon(
+                      onPressed:
+                          state.isSubmitting ? null : _approveClaim,
+                      icon: state.isSubmitting
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Icon(
+                              Icons.check_rounded,
+                              size: 19,
+                            ),
+                      label: const Text('Approve'),
+                    ),
+                  ),
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-            Text(
-              'Claim submitted by '
-                  '${claim.ngoOrgName ?? 'NGO'}',
-            ),
           ],
-        ),
+        ],
       ),
     );
   }
 
-  Widget _buildSection({
-    required String title,
-    required IconData icon,
-    required List<Widget> children,
-  }) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(icon),
-                const SizedBox(width: 8),
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.bold,
+  Widget _buildHero(ClaimModel claim) {
+    final status = claim.status.toUpperCase();
+    final isPending = status == 'PENDING';
+
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: AppColors.outline),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  color: AppColors.leafSoft,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: const Icon(
+                  Icons.inbox_outlined,
+                  color: AppColors.brandGreen,
+                ),
+              ),
+              const Spacer(),
+              ClaimStatusBadge(status: claim.status, large: true),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Text(
+            claim.listingTitle ?? 'Food Claim',
+            style: const TextStyle(
+              fontSize: 23,
+              fontWeight: FontWeight.w800,
+              height: 1.2,
+              letterSpacing: -0.5,
+              color: AppColors.ink,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Requested by ${claim.ngoOrgName ?? 'an NGO'}',
+            style: const TextStyle(
+              fontSize: 13.5,
+              color: AppColors.muted,
+            ),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              if (claim.proposedPickupTime != null)
+                Expanded(
+                  child: NgoPill(
+                    label: _formatDateTime(
+                      claim.proposedPickupTime!,
+                    ),
+                    icon: Icons.schedule_rounded,
+                    background: AppColors.mint,
+                    foreground: AppColors.brandGreen,
                   ),
                 ),
-              ],
+              if (claim.proposedPickupTime != null)
+                const SizedBox(width: 8),
+              if (claim.quantityKg != null)
+                NgoPill(
+                  label:
+                      '${_quantityLabel(claim.quantityKg!)} kg',
+                  icon: Icons.scale_outlined,
+                  background: AppColors.warningSoft,
+                  foreground: AppColors.amber,
+                ),
+            ],
+          ),
+          if (isPending) ...[
+            const SizedBox(height: 14),
+            const Text(
+              'Review the request and approve or reject the pickup.',
+              style: TextStyle(
+                fontSize: 12.5,
+                height: 1.45,
+                color: AppColors.muted,
+              ),
             ),
-            const SizedBox(height: 16),
-            ...children,
           ],
-        ),
+        ],
       ),
     );
+  }
+
+  Widget _buildNoteCard({
+    required IconData icon,
+    required String title,
+    required String message,
+  }) {
+    return NgoSectionCard(
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: AppColors.mint,
+                borderRadius: BorderRadius.circular(11),
+              ),
+              child: Icon(
+                icon,
+                size: 18,
+                color: AppColors.brandGreen,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.muted,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    message,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      height: 1.5,
+                      color: AppColors.ink,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  String _quantityLabel(double quantity) {
+    return quantity % 1 == 0
+        ? quantity.toStringAsFixed(0)
+        : quantity.toStringAsFixed(1);
   }
 
   String _formatDate(DateTime value) {
@@ -381,96 +476,8 @@ class _IncomingClaimDetailsScreenState
   String _formatDateTime(DateTime value) {
     final local = value.toLocal();
 
-    return '${_formatDate(local)} at '
+    return '${_formatDate(local)} · '
         '${local.hour.toString().padLeft(2, '0')}:'
         '${local.minute.toString().padLeft(2, '0')}';
-  }
-}
-
-class _InfoRow extends StatelessWidget {
-  final String label;
-  final String value;
-
-  const _InfoRow({
-    required this.label,
-    required this.value,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 120,
-            child: Text(
-              label,
-              style: TextStyle(
-                color: Theme.of(context)
-                    .colorScheme
-                    .onSurfaceVariant,
-              ),
-            ),
-          ),
-          Expanded(
-            child: Text(
-              value,
-              style: const TextStyle(
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _StatusBadge extends StatelessWidget {
-  final String status;
-
-  const _StatusBadge({
-    required this.status,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final normalized = status.toUpperCase();
-
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 10,
-        vertical: 6,
-      ),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        color: _color(context).withValues(alpha: 0.12),
-      ),
-      child: Text(
-        normalized,
-        style: TextStyle(
-          color: _color(context),
-          fontWeight: FontWeight.bold,
-          fontSize: 12,
-        ),
-      ),
-    );
-  }
-
-  Color _color(BuildContext context) {
-    switch (status.toUpperCase()) {
-      case 'APPROVED':
-        return Colors.green;
-      case 'REJECTED':
-        return Colors.red;
-      case 'COMPLETED':
-        return Colors.blue;
-      case 'CANCELLED':
-        return Colors.orange;
-      default:
-        return Theme.of(context).colorScheme.primary;
-    }
   }
 }

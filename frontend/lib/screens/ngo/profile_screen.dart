@@ -36,6 +36,14 @@ class _NgoProfileScreenState
         .loadProfileAndStats();
   }
 
+  Future<void> _openEditProfile() async {
+    final updated = await context.push<bool>('/ngo/profile/edit');
+
+    if (updated == true) {
+      await _refresh();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(ngoProvider);
@@ -56,6 +64,16 @@ class _NgoProfileScreenState
                 title: 'Profile',
                 subtitle: 'Your organisation at a glance.',
                 trailing: [
+                  IconButton(
+                    tooltip: 'Edit profile',
+                    onPressed: state.profile == null
+                        ? null
+                        : _openEditProfile,
+                    icon: const Icon(
+                      Icons.edit_outlined,
+                      color: AppColors.ink,
+                    ),
+                  ),
                   IconButton(
                     tooltip: 'Sync queue',
                     onPressed: () =>
@@ -114,6 +132,8 @@ class _NgoProfileScreenState
         const SizedBox(height: 16),
       ],
       _buildSection(profile),
+      const SizedBox(height: 16),
+      _buildEditButton(),
       const SizedBox(height: 16),
       _buildSyncCard(syncState),
       const SizedBox(height: 24),
@@ -319,6 +339,18 @@ class _NgoProfileScreenState
           padding: EdgeInsets.zero,
         ),
       ],
+    );
+  }
+
+  Widget _buildEditButton() {
+    return SizedBox(
+      height: 52,
+      width: double.infinity,
+      child: FilledButton.icon(
+        onPressed: _openEditProfile,
+        icon: const Icon(Icons.edit_outlined, size: 19),
+        label: const Text('Edit profile'),
+      ),
     );
   }
 

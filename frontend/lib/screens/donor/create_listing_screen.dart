@@ -5,11 +5,23 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../core/theme/app_colors.dart';
+import '../../models/listing_model.dart';
 import '../../providers/listing_provider.dart';
 import '../../providers/location_provider.dart';
+import '../../providers/profile_provider.dart';
+import '../../widgets/brand_logo.dart';
+import '../../widgets/listing_image.dart';
+import '../../widgets/ngo_ui.dart' show NgoPill;
 
 class CreateListingScreen extends ConsumerStatefulWidget {
-  const CreateListingScreen({super.key});
+  /// When provided, the wizard edits this listing instead of creating one.
+  final ListingModel? listing;
+
+  const CreateListingScreen({
+    super.key,
+    this.listing,
+  });
 
   @override
   ConsumerState<CreateListingScreen> createState() =>
@@ -18,8 +30,6 @@ class CreateListingScreen extends ConsumerStatefulWidget {
 
 class _CreateListingScreenState
     extends ConsumerState<CreateListingScreen> {
-  final _formKey = GlobalKey<FormState>();
-
   final _titleController = TextEditingController();
   final _descriptionController = TextEditingController();
   final _quantityController = TextEditingController();
@@ -43,6 +53,10 @@ class _CreateListingScreenState
 
   final List<XFile> _selectedImages = [];
 
+  List<String> _existingImageUrls = const [];
+
+  bool get _isEditing => widget.listing != null;
+
   /*
    * IMPORTANT:
    * These values must match FoodCategory.java exactly.
@@ -57,6 +71,30 @@ class _CreateListingScreenState
     'BEVERAGES',
     'OTHER',
   ];
+
+  @override
+  void initState() {
+    super.initState();
+
+    final listing = widget.listing;
+
+    if (listing == null) {
+      return;
+    }
+
+    _titleController.text = listing.title;
+    _descriptionController.text = listing.description ?? '';
+    _quantityController.text = _quantityLabel(listing.quantityKg);
+    _addressController.text = listing.pickupAddress;
+    _pickupWindowController.text = listing.pickupWindow;
+    _notesController.text = listing.pickupNotes ?? '';
+    _selectedCategory = listing.category;
+    _expiryDate = listing.expiryDate;
+    _allowPartialClaims = listing.allowPartialClaims;
+    _pickupLatitude = listing.pickupLatitude;
+    _pickupLongitude = listing.pickupLongitude;
+    _existingImageUrls = List<String>.of(listing.imageUrls);
+  }
 
   @override
   void dispose() {
@@ -173,7 +211,7 @@ class _CreateListingScreenState
         _currentStep++;
       });
     } else {
-      _createListing();
+      _submitListing();
     }
   }
 
@@ -194,15 +232,23 @@ class _CreateListingScreenState
 
   Future<void> _selectExpiryDate() async {
     final now = DateTime.now();
+    final firstDate = DateTime(
+      now.year,
+      now.month,
+      now.day,
+    ).add(const Duration(days: 1));
+
+    final current = _expiryDate;
+
+    final initialDate =
+        current != null && current.isAfter(firstDate)
+            ? current
+            : firstDate;
 
     final selected = await showDatePicker(
       context: context,
-      initialDate: now.add(
-        const Duration(days: 1),
-      ),
-      firstDate: now.add(
-        const Duration(days: 1),
-      ),
+      initialDate: initialDate,
+      firstDate: firstDate,
       lastDate: now.add(
         const Duration(days: 365),
       ),
@@ -359,10 +405,10 @@ class _CreateListingScreenState
   }
 
   // ------------------------------------------------------------
-  // CREATE LISTING
+  // CREATE / UPDATE LISTING
   // ------------------------------------------------------------
 
-  Future<void> _createListing() async {
+  Future<void> _submitListing() async {
     if (!_validateCurrentStep()) {
       return;
     }
@@ -392,46 +438,81 @@ class _CreateListingScreenState
         _quantityController.text.trim(),
       );
 
-      final listing =
-      await repository.createListing(
-        title: _titleController.text.trim(),
-        description:
-        _descriptionController.text.trim().isEmpty
-            ? null
-            : _descriptionController.text.trim(),
-        category: _selectedCategory!,
-        quantityKg: quantity,
-        expiryDate: _expiryDate!,
-        pickupAddress:
-        _addressController.text.trim(),
-        pickupLatitude: _pickupLatitude,
-        pickupLongitude: _pickupLongitude,
-        pickupWindow:
-        _pickupWindowController.text.trim(),
-        pickupNotes:
-        _notesController.text.trim().isEmpty
-            ? null
-            : _notesController.text.trim(),
-        allowPartialClaims:
-        _allowPartialClaims,
-        imageObjectKeys: imageObjectKeys,
-      );
+      final description =
+          _descriptionController.text.trim().isEmpty
+              ? null
+              : _descriptionController.text.trim();
+      final pickupNotes =
+          _notesController.text.trim().isEmpty
+              ? null
+              : _notesController.text.trim();
+
+      if (_isEditing) {
+        final body = <String, dynamic>{
+          'title': _titleController.text.trim(),
+          'description': description,
+          'category': _selectedCategory!,
+          'quantityKg': quantity,
+          'expiryDate': _expiryDate!.toIso8601String(),
+          'pickupAddress': _addressController.text.trim(),
+          'pickupLatitude': _pickupLatitude,
+          'pickupLongitude': _pickupLongitude,
+          'pickupWindow':
+              _pickupWindowController.text.trim(),
+          'pickupNotes': pickupNotes,
+          'allowPartialClaims': _allowPartialClaims,
+        };
+
+        // Only replace photos when the donor picked new ones, otherwise the
+        // existing images stay attached to the listing.
+        if (imageObjectKeys.isNotEmpty) {
+          body['imageObjectKeys'] = imageObjectKeys;
+          body['imageCaptions'] = <String>[];
+        }
+
+        await repository.updateListing(
+          widget.listing!.id,
+          body: body,
+        );
+      } else {
+        await repository.createListing(
+          title: _titleController.text.trim(),
+          description: description,
+          category: _selectedCategory!,
+          quantityKg: quantity,
+          expiryDate: _expiryDate!,
+          pickupAddress:
+          _addressController.text.trim(),
+          pickupLatitude: _pickupLatitude,
+          pickupLongitude: _pickupLongitude,
+          pickupWindow:
+          _pickupWindowController.text.trim(),
+          pickupNotes: pickupNotes,
+          allowPartialClaims:
+          _allowPartialClaims,
+          imageObjectKeys: imageObjectKeys,
+        );
+      }
 
       ref.invalidate(listingsProvider);
+      ref.invalidate(myListingsProvider);
+      ref.invalidate(donorStatsProvider);
 
       if (!mounted) {
         return;
       }
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'Donation published successfully.',
+            _isEditing
+                ? 'Donation updated successfully.'
+                : 'Donation published successfully.',
           ),
         ),
       );
 
-      context.pop(listing);
+      context.pop(_isEditing ? true : null);
     } catch (e) {
       if (!mounted) {
         return;
@@ -460,9 +541,15 @@ class _CreateListingScreenState
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
-        backgroundColor: Colors.red,
+        backgroundColor: AppColors.danger,
       ),
     );
+  }
+
+  String _quantityLabel(double quantity) {
+    return quantity % 1 == 0
+        ? quantity.toStringAsFixed(0)
+        : quantity.toStringAsFixed(1);
   }
 
   InputDecoration _inputDecoration(
@@ -472,37 +559,79 @@ class _CreateListingScreenState
     return InputDecoration(
       labelText: label,
       hintText: hint,
-      border: const OutlineInputBorder(),
+      filled: true,
+      fillColor: AppColors.surface,
+      labelStyle: const TextStyle(
+        fontSize: 13.5,
+        fontWeight: FontWeight.w600,
+        color: AppColors.muted,
+      ),
+      hintStyle: const TextStyle(
+        fontSize: 13.5,
+        color: AppColors.muted,
+      ),
+      contentPadding: const EdgeInsets.symmetric(
+        horizontal: 16,
+        vertical: 16,
+      ),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: AppColors.outline),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: AppColors.outline),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(
+          color: AppColors.brandGreen,
+          width: 1.6,
+        ),
+      ),
     );
   }
 
   String _stepTitle() {
     switch (_currentStep) {
       case 0:
-        return 'Food details';
+        return 'Listing details';
       case 1:
-        return 'Expiry & description';
+        return 'Freshness & description';
       case 2:
-        return 'Pickup details';
+        return 'Pickup & logistics';
       case 3:
         return 'Photos & review';
       default:
-        return 'Create donation';
+        return _isEditing ? 'Edit listing' : 'Create listing';
     }
   }
 
   String _stepDescription() {
     switch (_currentStep) {
       case 0:
-        return 'Tell NGOs what food you are donating.';
+        return 'Tell NGOs what surplus food you have today.';
       case 1:
-        return 'Let NGOs know when the food expires.';
+        return 'Share the best-before date so NGOs can plan.';
       case 2:
-        return 'Tell NGOs where and when to collect it.';
+        return 'Where and when should the NGO collect it?';
       case 3:
-        return 'Add photos and review your donation.';
+        return 'Add a photo and check everything looks right.';
       default:
         return '';
+    }
+  }
+
+  String _nextLabel() {
+    switch (_currentStep) {
+      case 0:
+        return 'Next: Freshness';
+      case 1:
+        return 'Next: Logistics';
+      case 2:
+        return 'Next: Photos';
+      default:
+        return _isEditing ? 'Save Changes' : 'Publish Listing';
     }
   }
 
@@ -518,18 +647,18 @@ class _CreateListingScreenState
         TextFormField(
           controller: _titleController,
           decoration: _inputDecoration(
-            'Donation title',
-            hint: 'e.g. Fresh vegetables',
+            'Listing title',
+            hint: 'e.g. Fresh artisan bread',
           ),
           maxLength: 100,
         ),
 
-        const SizedBox(height: 20),
+        const SizedBox(height: 16),
 
         DropdownButtonFormField<String>(
-          value: _selectedCategory,
+          initialValue: _selectedCategory,
           decoration: _inputDecoration(
-            'Food category',
+            'Category',
           ),
           items: _categories.map(
                 (category) {
@@ -548,7 +677,7 @@ class _CreateListingScreenState
           },
         ),
 
-        const SizedBox(height: 20),
+        const SizedBox(height: 16),
 
         TextFormField(
           controller: _quantityController,
@@ -557,7 +686,7 @@ class _CreateListingScreenState
             decimal: true,
           ),
           decoration: _inputDecoration(
-            'Quantity in kilograms',
+            'Quantity (kg)',
             hint: 'e.g. 25',
           ),
         ),
@@ -567,19 +696,46 @@ class _CreateListingScreenState
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            borderRadius:
-            BorderRadius.circular(12),
-            color: Theme.of(context)
-                .colorScheme
-                .surfaceContainerHighest,
+            color: AppColors.warningSoft,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: AppColors.gold.withValues(alpha: 0.35),
+            ),
           ),
           child: const Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(Icons.info_outline),
+              NgoPill(
+                label: 'Tip',
+                icon: Icons.lightbulb_outline_rounded,
+                background: AppColors.gold,
+                foreground: Colors.white,
+              ),
               SizedBox(width: 12),
               Expanded(
-                child: Text(
-                  'You can provide more information in the next step.',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Radical Reliability',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.amber,
+                      ),
+                    ),
+                    SizedBox(height: 3),
+                    Text(
+                      'Accurate quantities and best-before dates help '
+                      'NGOs plan a smooth pickup. You can refine the '
+                      'details in the next steps.',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        height: 1.45,
+                        color: AppColors.muted,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -599,52 +755,70 @@ class _CreateListingScreenState
       CrossAxisAlignment.start,
       children: [
         const Text(
-          'When does this food expire?',
+          'Best before',
           style: TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+            color: AppColors.ink,
           ),
         ),
 
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
 
         SizedBox(
           width: double.infinity,
-          height: 52,
+          height: 54,
           child: OutlinedButton.icon(
             onPressed: _selectExpiryDate,
+            style: OutlinedButton.styleFrom(
+              backgroundColor: AppColors.surface,
+              side: const BorderSide(color: AppColors.outline),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+              alignment: Alignment.centerLeft,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+            ),
             icon: const Icon(
-              Icons.calendar_today,
+              Icons.calendar_today_rounded,
+              size: 19,
+              color: AppColors.brandGreen,
             ),
             label: Text(
               _expiryDate == null
-                  ? 'Select expiry date'
+                  ? 'Select best-before date'
                   : '${_expiryDate!.day}/'
                   '${_expiryDate!.month}/'
                   '${_expiryDate!.year}',
+              style: const TextStyle(
+                fontWeight: FontWeight.w600,
+                color: AppColors.ink,
+              ),
             ),
           ),
         ),
 
-        const SizedBox(height: 24),
+        const SizedBox(height: 20),
 
         TextFormField(
           controller: _descriptionController,
           maxLines: 5,
           maxLength: 500,
           decoration: _inputDecoration(
-            'Description',
+            'Description (optional)',
             hint:
             'Describe the food, condition, packaging, etc.',
           ),
         ),
 
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
 
         const Text(
           'Example: Fresh vegetables packed today and ready for collection.',
           style: TextStyle(
-            color: Colors.grey,
+            fontSize: 12.5,
+            height: 1.45,
+            color: AppColors.muted,
           ),
         ),
       ],
@@ -778,17 +952,58 @@ class _CreateListingScreenState
         SizedBox(
           width: double.infinity,
           height: 54,
-          child: ElevatedButton.icon(
-            onPressed:
-            _showImageSourcePicker,
+          child: FilledButton.icon(
+            onPressed: _showImageSourcePicker,
             icon: const Icon(
-              Icons.camera_alt,
+              Icons.add_a_photo_outlined,
+              size: 20,
             ),
-            label: const Text(
-              'Take a photo or choose from gallery',
-            ),
+            label: const Text('Add a photo'),
           ),
         ),
+
+        const SizedBox(height: 8),
+
+        const Text(
+          'Photos help NGOs understand the donation and claim faster.',
+          style: TextStyle(
+            fontSize: 12.5,
+            height: 1.45,
+            color: AppColors.muted,
+          ),
+        ),
+
+        if (_isEditing && _existingImageUrls.isNotEmpty) ...[
+          const SizedBox(height: 20),
+          const Text(
+            'Current photos',
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: AppColors.ink,
+            ),
+          ),
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(14),
+            child: ListingImage(
+              imageUrls: _existingImageUrls,
+              width: double.infinity,
+              height: 148,
+              borderRadius: 14,
+              iconSize: 46,
+            ),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Adding a new photo will replace the current ones.',
+            style: TextStyle(
+              fontSize: 12.5,
+              height: 1.45,
+              color: AppColors.muted,
+            ),
+          ),
+        ],
 
         const SizedBox(height: 20),
 
@@ -797,29 +1012,37 @@ class _CreateListingScreenState
             width: double.infinity,
             padding: const EdgeInsets.all(30),
             decoration: BoxDecoration(
+              color: AppColors.surface,
               border: Border.all(
-                color: Colors.grey.shade300,
+                color: AppColors.outline,
               ),
               borderRadius:
-              BorderRadius.circular(12),
+              BorderRadius.circular(16),
             ),
             child: const Column(
               children: [
                 Icon(
                   Icons.photo_camera_outlined,
                   size: 50,
-                  color: Colors.grey,
+                  color: AppColors.muted,
                 ),
                 SizedBox(height: 12),
                 Text(
                   'No photos added yet',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.ink,
+                  ),
                 ),
                 SizedBox(height: 4),
                 Text(
-                  'Photos help NGOs understand the donation.',
+                  'You can publish without a photo, but listings '
+                  'with photos get more claims.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    color: Colors.grey,
+                    fontSize: 12.5,
+                    height: 1.45,
+                    color: AppColors.muted,
                   ),
                 ),
               ],
@@ -985,156 +1208,164 @@ class _CreateListingScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: AppColors.mint,
       appBar: AppBar(
-        title: Text(_stepTitle()),
+        backgroundColor: AppColors.mint,
+        surfaceTintColor: Colors.transparent,
+        titleSpacing: 0,
+        title: const BrandWordmark(logoSize: 26),
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: _isSubmitting
-              ? null
-              : _previousStep,
+          icon: const Icon(Icons.arrow_back_rounded),
+          onPressed: _isSubmitting ? null : _previousStep,
         ),
+        actions: [
+          if (_isEditing)
+            const Padding(
+              padding: EdgeInsets.only(right: 16),
+              child: Center(
+                child: NgoPill(
+                  label: 'Editing',
+                  icon: Icons.edit_outlined,
+                  background: AppColors.warningSoft,
+                  foreground: AppColors.amber,
+                ),
+              ),
+            ),
+        ],
       ),
       body: SafeArea(
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Progress indicator
             Padding(
-              padding:
-              const EdgeInsets.fromLTRB(
-                16,
-                16,
-                16,
-                8,
-              ),
-              child: Row(
-                children: List.generate(
-                  4,
-                      (index) {
-                    return Expanded(
-                      child: Container(
-                        margin:
-                        const EdgeInsets.only(
-                          right: 5,
-                        ),
-                        height: 5,
-                        decoration:
-                        BoxDecoration(
-                          borderRadius:
-                          BorderRadius.circular(
-                            10,
-                          ),
-                          color: index <=
-                              _currentStep
-                              ? Theme.of(context)
-                              .colorScheme
-                              .primary
-                              : Colors.grey
-                              .shade300,
+              padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        'Step ${_currentStep + 1} of 4',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.5,
+                          color: AppColors.brandGreen,
                         ),
                       ),
-                    );
-                  },
-                ),
-              ),
-            ),
-
-            Padding(
-              padding:
-              const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 8,
-              ),
-              child: Align(
-                alignment:
-                Alignment.centerLeft,
-                child: Text(
-                  'Step ${_currentStep + 1} of 4',
-                  style: const TextStyle(
-                    color: Colors.grey,
-                    fontWeight: FontWeight.w500,
+                      const Spacer(),
+                      Text(
+                        '${((_currentStep + 1) * 25)}%',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.muted,
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ),
-            ),
-
-            Padding(
-              padding:
-              const EdgeInsets.symmetric(
-                horizontal: 16,
-              ),
-              child: Align(
-                alignment:
-                Alignment.centerLeft,
-                child: Text(
-                  _stepDescription(),
-                  style: const TextStyle(
-                    color: Colors.grey,
+                  const SizedBox(height: 8),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: LinearProgressIndicator(
+                      value: (_currentStep + 1) / 4,
+                      minHeight: 8,
+                      backgroundColor: AppColors.outline,
+                      valueColor: const AlwaysStoppedAnimation<Color>(
+                        AppColors.brandGreen,
+                      ),
+                    ),
                   ),
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 8),
-
-            Expanded(
-              child: SingleChildScrollView(
-                padding:
-                const EdgeInsets.all(16),
-                child: _buildCurrentStep(),
-              ),
-            ),
-
-            // Bottom navigation
-            Container(
-              padding:
-              const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Theme.of(context)
-                    .scaffoldBackgroundColor,
-                boxShadow: [
-                  BoxShadow(
-                    blurRadius: 8,
-                    color: Colors.black
-                        .withValues(alpha: 0.08),
+                  const SizedBox(height: 20),
+                  Text(
+                    _stepTitle(),
+                    style: const TextStyle(
+                      fontSize: 25,
+                      fontWeight: FontWeight.w800,
+                      height: 1.15,
+                      letterSpacing: -0.6,
+                      color: AppColors.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    _stepDescription(),
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      height: 1.5,
+                      color: AppColors.muted,
+                    ),
                   ),
                 ],
               ),
+            ),
+            const SizedBox(height: 16),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                child: _buildCurrentStep(),
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
+              decoration: const BoxDecoration(
+                color: AppColors.surface,
+                border: Border(
+                  top: BorderSide(color: AppColors.outline),
+                ),
+              ),
               child: Row(
                 children: [
-                  if (_currentStep > 0)
-                    Expanded(
+                  if (_currentStep > 0) ...[
+                    SizedBox(
+                      height: 52,
                       child: OutlinedButton(
                         onPressed:
-                        _isSubmitting
-                            ? null
-                            : _previousStep,
-                        child:
-                        const Text('Back'),
+                            _isSubmitting ? null : _previousStep,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.ink,
+                          side: const BorderSide(
+                            color: AppColors.outline,
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 22,
+                          ),
+                        ),
+                        child: const Text('Back'),
                       ),
                     ),
-
-                  if (_currentStep > 0)
                     const SizedBox(width: 12),
-
+                  ],
                   Expanded(
-                    child: ElevatedButton(
-                      onPressed:
-                      _isSubmitting
-                          ? null
-                          : _nextStep,
-                      child: _isSubmitting
-                          ? const SizedBox(
-                        width: 22,
-                        height: 22,
-                        child:
-                        CircularProgressIndicator(
-                          strokeWidth: 2,
-                        ),
-                      )
-                          : Text(
-                        _currentStep == 3
-                            ? 'Publish Donation'
-                            : 'Continue',
+                    child: SizedBox(
+                      height: 52,
+                      child: FilledButton(
+                        onPressed:
+                            _isSubmitting ? null : _nextStep,
+                        child: _isSubmitting
+                            ? const SizedBox(
+                                width: 22,
+                                height: 22,
+                                child:
+                                    CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.center,
+                                children: [
+                                  Text(_nextLabel()),
+                                  const SizedBox(width: 6),
+                                  Icon(
+                                    _currentStep == 3
+                                        ? Icons.check_rounded
+                                        : Icons.arrow_forward_rounded,
+                                    size: 19,
+                                  ),
+                                ],
+                              ),
                       ),
                     ),
                   ),

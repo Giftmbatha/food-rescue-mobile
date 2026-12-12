@@ -86,6 +86,19 @@ public class ListingService {
         return mapToResponseDto(listing, 15);
     }
 
+    // Get all listings that belong to the authenticated donor.
+    @Transactional(readOnly = true)
+    public Page<ListingResponseDto> getMyListings(Pageable pageable) {
+        User currentUser = currentUserService.getCurrentUser();
+
+        if (currentUser.getRole() != User.Role.DONOR) {
+            throw new IllegalStateException("Only donors have their own listings");
+        }
+
+        return listingRepository.findByDonorId(currentUser.getId(), pageable)
+                .map(l -> mapToResponseDto(l, 15));
+    }
+
     // Get all available listings
     @Transactional(readOnly = true)
     public Page<ListingResponseDto> getActiveListings(Pageable pageable) {
@@ -142,6 +155,7 @@ public class ListingService {
         listing.setPickupLatitude(dto.getPickupLatitude());
         listing.setPickupWindow(dto.getPickupWindow());
         listing.setPickupNotes(dto.getPickupNotes());
+        listing.setAllowPartialClaims(dto.getAllowPartialClaims());
 
         Listing saved = listingRepository.save(listing);
 
@@ -197,6 +211,8 @@ public class ListingService {
                 .id(listing.getId())
                 .donorOrgName(listing.getDonor().getOrgName())
                 .donorOrgType(listing.getDonor().getOrgType().name())
+                .donorContactPerson(listing.getDonor().getContactPerson())
+                .donorPhone(listing.getDonor().getPhone())
                 .title(listing.getTitle())
                 .description(listing.getDescription())
                 .category(listing.getCategory())

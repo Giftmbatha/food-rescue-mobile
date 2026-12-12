@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/theme/app_colors.dart';
 import '../../models/donor_model.dart';
 import '../../providers/profile_provider.dart';
 
@@ -228,7 +229,10 @@ class _EditProfileScreenState
       ) {
     if (_loading) {
       return Scaffold(
+        backgroundColor: AppColors.mint,
         appBar: AppBar(
+          backgroundColor: AppColors.mint,
+          surfaceTintColor: Colors.transparent,
           title: const Text(
             'Edit Profile',
           ),
@@ -241,7 +245,10 @@ class _EditProfileScreenState
     }
 
     return Scaffold(
+      backgroundColor: AppColors.mint,
       appBar: AppBar(
+        backgroundColor: AppColors.mint,
+        surfaceTintColor: Colors.transparent,
         title: const Text(
           'Edit Profile',
         ),
@@ -250,8 +257,18 @@ class _EditProfileScreenState
         key: _formKey,
         child: ListView(
           padding:
-          const EdgeInsets.all(16),
+          const EdgeInsets.fromLTRB(20, 8, 20, 28),
           children: [
+            const Text(
+              'Keep your organisation details up to date so NGOs '
+              'know who they are collecting from.',
+              style: TextStyle(
+                fontSize: 13.5,
+                height: 1.5,
+                color: AppColors.muted,
+              ),
+            ),
+            const SizedBox(height: 20),
             TextFormField(
               controller:
               _orgNameController,
@@ -391,8 +408,8 @@ class _EditProfileScreenState
             const SizedBox(height: 28),
 
             SizedBox(
-              height: 50,
-              child: ElevatedButton(
+              height: 52,
+              child: FilledButton(
                 onPressed:
                 _saving ? null : _save,
                 child: _saving
@@ -402,6 +419,7 @@ class _EditProfileScreenState
                   child:
                   CircularProgressIndicator(
                     strokeWidth: 2,
+                    color: Colors.white,
                   ),
                 )
                     : const Text(

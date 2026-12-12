@@ -7,6 +7,7 @@ import '../providers/listing_provider.dart';
 import '../providers/ngo_provider.dart';
 import '../providers/notification_provider.dart';
 import '../providers/profile_provider.dart';
+import '../providers/sync_provider.dart';
 
 /// Shows the shared logout confirmation dialog.
 ///
@@ -59,10 +60,13 @@ void clearCachedUserData(WidgetRef ref) {
   ref.invalidate(donorStatsProvider);
   ref.invalidate(ngoProvider);
   ref.invalidate(listingsProvider);
+  ref.invalidate(myListingsProvider);
   ref.invalidate(nearbyListingsProvider);
   ref.invalidate(claimProvider);
   ref.invalidate(notificationsProvider);
   ref.invalidate(unreadNotificationCountProvider);
+  ref.invalidate(syncQueueProvider);
+  ref.invalidate(donorSyncQueueProvider);
 }
 
 /// Full-width "Log Out" button for the profile screens.

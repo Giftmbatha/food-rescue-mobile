@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/theme/app_colors.dart';
 import '../../models/notification_model.dart';
 import '../../providers/notification_provider.dart';
+import '../../widgets/ngo_ui.dart';
 
 /// In-app notification centre shared by donors and NGOs.
 class NotificationCenterScreen extends ConsumerWidget {
@@ -23,7 +25,10 @@ class NotificationCenterScreen extends ConsumerWidget {
         false;
 
     return Scaffold(
+      backgroundColor: AppColors.mint,
       appBar: AppBar(
+        backgroundColor: AppColors.mint,
+        surfaceTintColor: Colors.transparent,
         title: const Text('Notifications'),
         actions: [
           IconButton(
@@ -42,7 +47,24 @@ class NotificationCenterScreen extends ConsumerWidget {
       ),
       body: notificationsAsync.when(
         loading: () => const Center(
-          child: CircularProgressIndicator(),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                width: 26,
+                height: 26,
+                child: CircularProgressIndicator(strokeWidth: 2.4),
+              ),
+              SizedBox(height: 12),
+              Text(
+                'Loading notifications...',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: AppColors.muted,
+                ),
+              ),
+            ],
+          ),
         ),
         error: (error, _) => _buildError(
           context,
@@ -57,9 +79,9 @@ class NotificationCenterScreen extends ConsumerWidget {
                 : ListView.separated(
                     padding:
                         const EdgeInsets.fromLTRB(
-                      16,
+                      20,
                       12,
-                      16,
+                      20,
                       24,
                     ),
                     physics:
@@ -181,38 +203,15 @@ class NotificationCenterScreen extends ConsumerWidget {
   }
 
   Widget _buildEmpty(BuildContext context) {
-    final theme = Theme.of(context);
-
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      children: [
-        SizedBox(
-          height: MediaQuery.sizeOf(context).height * 0.24,
-        ),
-        Icon(
-          Icons.notifications_none,
-          size: 56,
-          color: theme.colorScheme.outline,
-        ),
-        const SizedBox(height: 12),
-        Center(
-          child: Text(
-            'No notifications yet',
-            style: theme.textTheme.titleMedium,
-          ),
-        ),
-        const SizedBox(height: 6),
-        Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: 40,
-          ),
-          child: Text(
-            'Updates about your donations and claims will appear here.',
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.outline,
-            ),
-          ),
+      padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+      children: const [
+        NgoEmptyState(
+          icon: Icons.notifications_none_rounded,
+          title: 'No notifications yet',
+          message:
+              'Updates about your donations and claims will appear here.',
         ),
       ],
     );
@@ -223,49 +222,30 @@ class NotificationCenterScreen extends ConsumerWidget {
     WidgetRef ref,
     Object error,
   ) {
-    final theme = Theme.of(context);
-
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
       children: [
-        SizedBox(
-          height: MediaQuery.sizeOf(context).height * 0.24,
-        ),
-        Icon(
-          Icons.cloud_off_outlined,
-          size: 56,
-          color: theme.colorScheme.error,
-        ),
-        const SizedBox(height: 12),
-        Center(
-          child: Text(
-            'Could not load notifications',
-            style: theme.textTheme.titleMedium,
-          ),
-        ),
-        const SizedBox(height: 6),
-        Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: 40,
-          ),
-          child: Text(
-            error.toString(),
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.outline,
-            ),
-          ),
-        ),
-        const SizedBox(height: 16),
-        Center(
-          child: FilledButton.tonalIcon(
+        NgoEmptyState(
+          icon: Icons.cloud_off_outlined,
+          title: 'Could not load notifications',
+          message: _shortError(error),
+          iconColor: AppColors.danger,
+          iconBackground: AppColors.dangerSoft,
+          action: FilledButton.icon(
             onPressed: () => _refresh(ref),
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(Icons.refresh_rounded),
             label: const Text('Try again'),
           ),
         ),
       ],
     );
+  }
+
+  String _shortError(Object error) {
+    final text = error.toString().replaceFirst('Exception: ', '');
+
+    return text.length > 140 ? '${text.substring(0, 140)}...' : text;
   }
 }
 
@@ -285,12 +265,18 @@ class _NotificationCard extends StatelessWidget {
 
     return Card(
       margin: EdgeInsets.zero,
-      color: unread
-          ? theme.colorScheme.primaryContainer
-              .withValues(alpha: 0.35)
-          : theme.colorScheme.surfaceContainerLow,
+      elevation: 0,
+      color: unread ? AppColors.leafSoft : AppColors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(
+          color: unread
+              ? AppColors.leaf.withValues(alpha: 0.5)
+              : AppColors.outline,
+        ),
+      ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(18),
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.all(14),
@@ -301,14 +287,12 @@ class _NotificationCard extends StatelessWidget {
               CircleAvatar(
                 radius: 20,
                 backgroundColor: _iconColor(
-                  theme,
                   notification.type,
                 ).withValues(alpha: 0.14),
                 child: Icon(
                   _iconFor(notification.type),
                   size: 20,
                   color: _iconColor(
-                    theme,
                     notification.type,
                   ),
                 ),
@@ -403,19 +387,20 @@ class _NotificationCard extends StatelessWidget {
     }
   }
 
-  static Color _iconColor(
-    ThemeData theme,
-    String? type,
-  ) {
+  static Color _iconColor(String? type) {
     switch (type) {
       case 'CLAIM_APPROVED':
-        return Colors.green.shade700;
+        return AppColors.brandGreen;
       case 'CLAIM_REJECTED':
-        return theme.colorScheme.error;
+        return AppColors.danger;
       case 'PICKUP_REMINDER':
-        return Colors.orange.shade800;
+        return AppColors.amber;
+      case 'LISTING_EXPIRED':
+        return AppColors.danger;
+      case 'NEW_LISTING':
+        return AppColors.leaf;
       default:
-        return theme.colorScheme.primary;
+        return AppColors.brandGreen;
     }
   }
 
