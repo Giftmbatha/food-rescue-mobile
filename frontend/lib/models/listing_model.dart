@@ -4,6 +4,8 @@ class ListingModel {
   final String id;
   final String donorOrgName;
   final String donorOrgType;
+  final String? donorContactPerson;
+  final String? donorPhone;
   final String title;
   final String? description;
   final String category;
@@ -24,6 +26,8 @@ class ListingModel {
     required this.id,
     required this.donorOrgName,
     required this.donorOrgType,
+    this.donorContactPerson,
+    this.donorPhone,
     required this.title,
     this.description,
     required this.category,
@@ -52,6 +56,12 @@ class ListingModel {
 
       donorOrgType:
       json['donorOrgType']?.toString() ?? '',
+
+      donorContactPerson:
+      _firstNonEmpty(json['donorContactPerson']),
+
+      donorPhone:
+      _firstNonEmpty(json['donorPhone']),
 
       title:
       json['title']?.toString() ?? '',

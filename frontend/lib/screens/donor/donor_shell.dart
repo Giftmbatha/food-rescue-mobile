@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/theme/app_colors.dart';
 import '../../providers/notification_provider.dart';
 
 class DonorShell extends ConsumerWidget {
@@ -38,53 +39,65 @@ class DonorShell extends ConsumerWidget {
 
     return Scaffold(
       body: navigationShell,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: navigationShell.currentIndex,
-        onDestinationSelected: (index) =>
-            _onItemTapped(index, ref),
-        destinations: [
-          const NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home),
-            label: 'Home',
+      bottomNavigationBar: DecoratedBox(
+        decoration: const BoxDecoration(
+          border: Border(
+            top: BorderSide(color: AppColors.outline),
           ),
-          const NavigationDestination(
-            icon: Icon(
-              Icons.volunteer_activism_outlined,
+        ),
+        child: NavigationBar(
+          height: 68,
+          backgroundColor: AppColors.surface,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          indicatorColor: AppColors.leafSoft,
+          selectedIndex: navigationShell.currentIndex,
+          onDestinationSelected: (index) =>
+              _onItemTapped(index, ref),
+          destinations: [
+            const NavigationDestination(
+              icon: Icon(Icons.storefront_outlined),
+              selectedIcon: Icon(Icons.storefront),
+              label: 'Listings',
             ),
-            selectedIcon: Icon(
-              Icons.volunteer_activism,
-            ),
-            label: 'Donations',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.inbox_outlined),
-            selectedIcon: Icon(Icons.inbox),
-            label: 'Claims',
-          ),
-          NavigationDestination(
-            icon: Badge.count(
-              count: unreadCount,
-              isLabelVisible: unreadCount > 0,
-              child: const Icon(
-                Icons.notifications_outlined,
+            const NavigationDestination(
+              icon: Icon(
+                Icons.volunteer_activism_outlined,
               ),
-            ),
-            selectedIcon: Badge.count(
-              count: unreadCount,
-              isLabelVisible: unreadCount > 0,
-              child: const Icon(
-                Icons.notifications,
+              selectedIcon: Icon(
+                Icons.volunteer_activism,
               ),
+              label: 'Donations',
             ),
-            label: 'Alerts',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            selectedIcon: Icon(Icons.person),
-            label: 'Profile',
-          ),
-        ],
+            const NavigationDestination(
+              icon: Icon(Icons.inbox_outlined),
+              selectedIcon: Icon(Icons.inbox),
+              label: 'Claims',
+            ),
+            NavigationDestination(
+              icon: Badge.count(
+                count: unreadCount,
+                isLabelVisible: unreadCount > 0,
+                child: const Icon(
+                  Icons.notifications_outlined,
+                ),
+              ),
+              selectedIcon: Badge.count(
+                count: unreadCount,
+                isLabelVisible: unreadCount > 0,
+                child: const Icon(
+                  Icons.notifications,
+                ),
+              ),
+              label: 'Alerts',
+            ),
+            const NavigationDestination(
+              icon: Icon(Icons.person_outline),
+              selectedIcon: Icon(Icons.person),
+              label: 'Profile',
+            ),
+          ],
+        ),
       ),
     );
   }

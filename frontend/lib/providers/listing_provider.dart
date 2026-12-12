@@ -18,6 +18,16 @@ FutureProvider<List<ListingModel>>((ref) {
       .getListings();
 });
 
+/// The signed-in donor's own listings. The public [listingsProvider] is
+/// community-wide and only returns AVAILABLE listings, so donor screens use
+/// this instead.
+final myListingsProvider =
+FutureProvider<List<ListingModel>>((ref) {
+  return ref
+      .read(listingRepositoryProvider)
+      .getMyListings();
+});
+
 final nearbyListingsProvider =
 FutureProvider.family<
     List<ListingModel>,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../models/listing_model.dart';
@@ -79,6 +80,7 @@ class _ListingDetailsScreenState
                       children: [
                         _buildAbout(),
                         const SizedBox(height: 16),
+                        _buildDonorContactSection(),
                         _buildImpactRow(),
                         const SizedBox(height: 16),
                         _buildPickupCard(),
@@ -267,6 +269,98 @@ class _ListingDetailsScreenState
         ),
       ],
     );
+  }
+
+  Widget _buildDonorContactSection() {
+    final listing = widget.listing;
+    final contact = listing.donorContactPerson?.trim() ?? '';
+    final phone = listing.donorPhone?.trim() ?? '';
+
+    if (contact.isEmpty && phone.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: _buildDonorContact(contact, phone),
+    );
+  }
+
+  Widget _buildDonorContact(String contact, String phone) {
+    return NgoSectionCard(
+      title: 'Donor contact',
+      children: [
+        if (contact.isNotEmpty)
+          NgoInfoRow(
+            icon: Icons.person_outline_rounded,
+            label: 'Contact person',
+            value: contact,
+            padding: EdgeInsets.only(
+              bottom: phone.isEmpty ? 0 : 14,
+            ),
+          ),
+        if (phone.isNotEmpty)
+          NgoInfoRow(
+            icon: Icons.phone_outlined,
+            label: 'Phone',
+            value: phone,
+            padding: EdgeInsets.zero,
+            trailing: IconButton(
+              tooltip: 'Call donor',
+              onPressed: () => _callDonor(phone),
+              style: IconButton.styleFrom(
+                backgroundColor: AppColors.leafSoft,
+                foregroundColor: AppColors.brandGreen,
+              ),
+              icon: const Icon(
+                Icons.call_outlined,
+                size: 19,
+              ),
+            ),
+          ),
+        const SizedBox(height: 10),
+        const Text(
+          'Call ahead if you need help finding the pickup point.',
+          style: TextStyle(
+            fontSize: 11.5,
+            height: 1.4,
+            color: AppColors.muted,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _callDonor(String phone) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final number = phone.replaceAll(RegExp(r'[^0-9+]'), '');
+
+    if (number.isEmpty) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('No phone number is available for this donor.'),
+        ),
+      );
+
+      return;
+    }
+
+    try {
+      final opened = await launchUrl(
+        Uri(scheme: 'tel', path: number),
+        mode: LaunchMode.externalApplication,
+      );
+
+      if (!opened) {
+        throw StateError('No dialler accepted the call.');
+      }
+    } catch (_) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Could not open the phone dialler.'),
+        ),
+      );
+    }
   }
 
   Widget _buildImpactRow() {

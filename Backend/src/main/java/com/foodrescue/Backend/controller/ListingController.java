@@ -49,6 +49,26 @@ public class ListingController {
                 .body(listingService.createListing(dto));
     }
 
+    /**
+     * Get the authenticated donor's own listings (all statuses).
+     */
+    @GetMapping("/mine")
+    @PreAuthorize("hasRole('DONOR')")
+    public ResponseEntity<ApiResponse<Page<ListingResponseDto>>> getMyListings(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "50") int size) {
+
+        Pageable pageable = PageRequest.of(
+                page,
+                size,
+                Sort.by("createdAt").descending()
+        );
+
+        return ResponseEntity.ok(
+                ApiResponse.success(listingService.getMyListings(pageable))
+        );
+    }
+
     // Get a single listing by ID.
     @GetMapping("/{id}")
     public ResponseEntity<ListingResponseDto> getListing(@PathVariable UUID id) {

@@ -1175,6 +1175,31 @@ class _RegisterScreenState
                   ),
                 ),
               ),
+              const SizedBox(height: 24),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Row(
+                    children: List.generate(4, (index) {
+                      return Container(
+                        width: 8,
+                        height: 8,
+                        margin: const EdgeInsets.only(right: 6),
+                        decoration: const BoxDecoration(
+                          color: AppColors.brandGreen,
+                          shape: BoxShape.circle,
+                        ),
+                      );
+                    }),
+                  ),
+                  TextButton(
+                    onPressed: () => _leaveRegistration(
+                      _isDonor ? '/donor/home' : '/ngo/discover',
+                    ),
+                    child: const Text('Finish'),
+                  ),
+                ],
+              ),
             ],
           ),
         ),

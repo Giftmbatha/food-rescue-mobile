@@ -31,6 +31,29 @@ const objectKey =
     'listings/e92ed066-d254-48c3-adb2-5c14991d117c.png';
 
 void main() {
+  group('ListingModel donor contact', () {
+    test('reads the donor contact person and phone', () {
+      final json = listingJson(const []);
+      json['donorContactPerson'] = 'Thabo Mokoena';
+      json['donorPhone'] = '+27 11 555 0199';
+
+      final model = ListingModel.fromJson(json);
+
+      expect(model.donorContactPerson, 'Thabo Mokoena');
+      expect(model.donorPhone, '+27 11 555 0199');
+    });
+
+    test('treats missing or blank contact details as null', () {
+      final json = listingJson(const []);
+      json['donorContactPerson'] = '   ';
+
+      final model = ListingModel.fromJson(json);
+
+      expect(model.donorContactPerson, isNull);
+      expect(model.donorPhone, isNull);
+    });
+  });
+
   group('ListingModel image URLs', () {
     test('uses the stable backend url and resolves it against the API', () {
       final model = ListingModel.fromJson(listingJson([

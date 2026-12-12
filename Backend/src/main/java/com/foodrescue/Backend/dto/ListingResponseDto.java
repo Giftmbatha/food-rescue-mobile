@@ -18,6 +18,8 @@ public class ListingResponseDto {
     private UUID id;
     private String donorOrgName;
     private String donorOrgType;
+    private String donorContactPerson;
+    private String donorPhone;
     private String title;
     private String description;
     private FoodCategory category;

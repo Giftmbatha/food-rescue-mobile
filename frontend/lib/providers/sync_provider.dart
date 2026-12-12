@@ -50,6 +50,48 @@ class SyncQueueState {
   }
 }
 
+const _ngoSeedActions = [
+  SyncAction(
+    id: 'claim-artisan-bread',
+    type: SyncActionType.claim,
+    title: 'Claim: Fresh Artisan Bread',
+    subtitle: '10 min ago · Local Bakery',
+  ),
+  SyncAction(
+    id: 'listing-apples',
+    type: SyncActionType.listing,
+    title: 'List: 10kg Apples',
+    subtitle: '22 min ago · Warehouse A',
+  ),
+  SyncAction(
+    id: 'profile-update',
+    type: SyncActionType.profile,
+    title: 'Profile Update',
+    subtitle: '1 hour ago · User Settings',
+  ),
+];
+
+const _donorSeedActions = [
+  SyncAction(
+    id: 'donor-list-apples',
+    type: SyncActionType.listing,
+    title: 'List: 10kg Apples',
+    subtitle: '22 min ago · Warehouse A',
+  ),
+  SyncAction(
+    id: 'donor-edit-bread',
+    type: SyncActionType.listing,
+    title: 'Update: Fresh Artisan Bread',
+    subtitle: '45 min ago · Listing details',
+  ),
+  SyncAction(
+    id: 'donor-profile-update',
+    type: SyncActionType.profile,
+    title: 'Profile Update',
+    subtitle: '1 hour ago · Contact details',
+  ),
+];
+
 /// Prototype queue for the offline sync screen.
 ///
 /// The rows below mirror the design so the screen can be reviewed before
@@ -57,30 +99,15 @@ class SyncQueueState {
 /// failed actions should be written to this notifier instead of the seeded
 /// list.
 class SyncQueueNotifier extends Notifier<SyncQueueState> {
+  SyncQueueNotifier({
+    List<SyncAction> seed = _ngoSeedActions,
+  }) : _seed = seed;
+
+  final List<SyncAction> _seed;
+
   @override
   SyncQueueState build() {
-    return const SyncQueueState(
-      items: [
-        SyncAction(
-          id: 'claim-artisan-bread',
-          type: SyncActionType.claim,
-          title: 'Claim: Fresh Artisan Bread',
-          subtitle: '10 min ago · Local Bakery',
-        ),
-        SyncAction(
-          id: 'listing-apples',
-          type: SyncActionType.listing,
-          title: 'List: 10kg Apples',
-          subtitle: '22 min ago · Warehouse A',
-        ),
-        SyncAction(
-          id: 'profile-update',
-          type: SyncActionType.profile,
-          title: 'Profile Update',
-          subtitle: '1 hour ago · User Settings',
-        ),
-      ],
-    );
+    return SyncQueueState(items: _seed);
   }
 
   void clear() {
@@ -139,5 +166,11 @@ class SyncQueueNotifier extends Notifier<SyncQueueState> {
 
 final syncQueueProvider =
     NotifierProvider<SyncQueueNotifier, SyncQueueState>(
-  SyncQueueNotifier.new,
+  () => SyncQueueNotifier(),
+);
+
+/// Donor queue with donation-focused prototype actions.
+final donorSyncQueueProvider =
+    NotifierProvider<SyncQueueNotifier, SyncQueueState>(
+  () => SyncQueueNotifier(seed: _donorSeedActions),
 );

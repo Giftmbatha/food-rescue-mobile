@@ -21,6 +21,24 @@ class ListingRepository {
         .toList();
   }
 
+  /// Listings that belong to the signed-in donor, across every status.
+  Future<List<ListingModel>> getMyListings({
+    int page = 0,
+    int size = 50,
+  }) async {
+    final response = await _api.get(
+      '/listings/mine',
+      queryParameters: {
+        'page': page.toString(),
+        'size': size.toString(),
+      },
+    );
+
+    return _extractList(response)
+        .map(ListingModel.fromJson)
+        .toList();
+  }
+
   Future<List<ListingModel>> getNearbyListings({
     required double latitude,
     required double longitude,
