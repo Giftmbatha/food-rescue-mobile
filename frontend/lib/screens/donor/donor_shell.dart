@@ -4,14 +4,25 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../providers/notification_provider.dart';
+import '../../widgets/floating_nav_bar.dart';
 
 class DonorShell extends ConsumerWidget {
   final StatefulNavigationShell navigationShell;
+  final String location;
 
   const DonorShell({
     super.key,
     required this.navigationShell,
+    required this.location,
   });
+
+  static const _rootLocations = {
+    '/donor/home',
+    '/donor/donations',
+    '/donor/claims',
+    '/donor/notifications',
+    '/donor/profile',
+  };
 
   void _onItemTapped(
     int index,
@@ -37,68 +48,49 @@ class DonorShell extends ConsumerWidget {
             .value ??
         0;
 
+    final showNav = shouldShowFloatingNav(
+      location: location,
+      rootLocations: _rootLocations,
+    );
+
     return Scaffold(
+      backgroundColor: AppColors.mint,
       body: navigationShell,
-      bottomNavigationBar: DecoratedBox(
-        decoration: const BoxDecoration(
-          border: Border(
-            top: BorderSide(color: AppColors.outline),
-          ),
-        ),
-        child: NavigationBar(
-          height: 68,
-          backgroundColor: AppColors.surface,
-          surfaceTintColor: Colors.transparent,
-          elevation: 0,
-          indicatorColor: AppColors.leafSoft,
-          selectedIndex: navigationShell.currentIndex,
-          onDestinationSelected: (index) =>
-              _onItemTapped(index, ref),
-          destinations: [
-            const NavigationDestination(
-              icon: Icon(Icons.storefront_outlined),
-              selectedIcon: Icon(Icons.storefront),
-              label: 'Listings',
-            ),
-            const NavigationDestination(
-              icon: Icon(
-                Icons.volunteer_activism_outlined,
-              ),
-              selectedIcon: Icon(
-                Icons.volunteer_activism,
-              ),
-              label: 'Donations',
-            ),
-            const NavigationDestination(
-              icon: Icon(Icons.inbox_outlined),
-              selectedIcon: Icon(Icons.inbox),
-              label: 'Claims',
-            ),
-            NavigationDestination(
-              icon: Badge.count(
-                count: unreadCount,
-                isLabelVisible: unreadCount > 0,
-                child: const Icon(
-                  Icons.notifications_outlined,
+      bottomNavigationBar: showNav
+          ? FloatingNavBar(
+              items: [
+                const FloatingNavItem(
+                  icon: Icons.storefront_outlined,
+                  selectedIcon: Icons.storefront,
+                  label: 'Listings',
                 ),
-              ),
-              selectedIcon: Badge.count(
-                count: unreadCount,
-                isLabelVisible: unreadCount > 0,
-                child: const Icon(
-                  Icons.notifications,
+                const FloatingNavItem(
+                  icon: Icons.volunteer_activism_outlined,
+                  selectedIcon: Icons.volunteer_activism,
+                  label: 'Donations',
                 ),
-              ),
-              label: 'Alerts',
-            ),
-            const NavigationDestination(
-              icon: Icon(Icons.person_outline),
-              selectedIcon: Icon(Icons.person),
-              label: 'Profile',
-            ),
-          ],
-        ),
-      ),
+                const FloatingNavItem(
+                  icon: Icons.inbox_outlined,
+                  selectedIcon: Icons.inbox,
+                  label: 'Claims',
+                ),
+                FloatingNavItem(
+                  icon: Icons.notifications_outlined,
+                  selectedIcon: Icons.notifications,
+                  label: 'Alerts',
+                  badgeCount: unreadCount,
+                ),
+                const FloatingNavItem(
+                  icon: Icons.person_outline,
+                  selectedIcon: Icons.person,
+                  label: 'Profile',
+                ),
+              ],
+              selectedIndex: navigationShell.currentIndex,
+              onSelected: (index) =>
+                  _onItemTapped(index, ref),
+            )
+          : null,
     );
   }
 }

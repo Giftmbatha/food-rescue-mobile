@@ -354,8 +354,8 @@ class _NotificationCard extends StatelessWidget {
                       ),
                       style: theme.textTheme.bodySmall
                           ?.copyWith(
-                        color:
-                            theme.colorScheme.outline,
+                        color: AppColors.muted,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                   ],

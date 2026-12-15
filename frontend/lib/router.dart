@@ -175,6 +175,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         ) {
           return DonorShell(
             navigationShell: navigationShell,
+            location: state.uri.path,
           );
         },
         branches: [
@@ -304,6 +305,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         ) {
           return NgoShell(
             navigationShell: navigationShell,
+            location: state.uri.path,
           );
         },
         branches: [
