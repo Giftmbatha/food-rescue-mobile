@@ -14,6 +14,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.UUID;
 
@@ -43,6 +44,15 @@ public class ClaimService {
         // Validate if listing exists and is AVAILABLE
         Listing listing = listingRepository.findById(dto.getListingId())
                 .orElseThrow(() -> new IllegalArgumentException("Listing not found:" + dto.getListingId()));
+
+        if (isPastExpiry(listing)) {
+            // Hide it immediately even if the scheduled sweep has not run yet.
+            if (listing.getStatus() == ListingStatus.AVAILABLE || listing.getStatus() == ListingStatus.CLAIMED) {
+                listing.setStatus(ListingStatus.EXPIRED);
+                listingRepository.save(listing);
+            }
+            throw new IllegalStateException("Listing has expired");
+        }
 
         if (listing.getStatus() != ListingStatus.AVAILABLE) {
             throw new IllegalStateException("Listing is not available for claiming");
@@ -104,6 +114,10 @@ public class ClaimService {
         // Validate if this claim is for donor's listing
         if (!claim.getListing().getDonor().getId().equals(currentUser.getId())) {
             throw new IllegalStateException("You can only approve claims for your own listings");
+        }
+
+        if (isPastExpiry(claim.getListing())) {
+            throw new IllegalStateException("Listing has expired");
         }
 
         claim.approve(donorResponse);
@@ -291,6 +305,11 @@ public class ClaimService {
         }
 
         return mapToResponseDto(claim);
+    }
+
+    private boolean isPastExpiry(Listing listing) {
+        return listing.getExpiryDate() != null
+                && !listing.getExpiryDate().isAfter(LocalDateTime.now());
     }
 
     private ClaimResponseDto mapToResponseDto(Claim claim) {

@@ -83,7 +83,7 @@ public class ListingController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
 
-        Pageable pageable = PageRequest.of(page, size, Sort.by("CreatedAt").descending());
+        Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
 
         // Default to AVAILABLE if no status specified
         ListingStatus effectiveStatus = status != null ? status : ListingStatus.AVAILABLE;

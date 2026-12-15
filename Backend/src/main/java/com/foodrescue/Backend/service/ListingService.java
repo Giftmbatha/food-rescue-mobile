@@ -17,6 +17,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -104,19 +105,26 @@ public class ListingService {
                 .map(l -> mapToResponseDto(l, 15));
     }
 
-    // Get all available listings
+    // Get all available, non-expired listings
     @Transactional(readOnly = true)
     public Page<ListingResponseDto> getActiveListings(Pageable pageable) {
-        return listingRepository.findByStatus(ListingStatus.AVAILABLE, pageable)
+        return listingRepository
+                .findByStatusAndExpiryDateAfter(ListingStatus.AVAILABLE, LocalDateTime.now(), pageable)
                 .map(l -> mapToResponseDto(l, 15));
     }
 
-    // Search available listings with optional category filter.
+    // Search listings with optional category filter.
+    // AVAILABLE searches hide food whose expiry date has passed.
     @Transactional(readOnly = true)
     public Page<ListingResponseDto> searchListings(ListingStatus status, FoodCategory category, Pageable pageable) {
         Page<Listing> listings;
+        LocalDateTime now = LocalDateTime.now();
 
-        if (category != null && status != null) {
+        if (status == ListingStatus.AVAILABLE) {
+            listings = category != null
+                    ? listingRepository.findByStatusAndCategoryAndExpiryDateAfter(status, category, now, pageable)
+                    : listingRepository.findByStatusAndExpiryDateAfter(status, now, pageable);
+        } else if (category != null && status != null) {
             listings = listingRepository.findByStatusAndCategory(status, category, pageable);
         } else if (status != null) {
             listings = listingRepository.findByStatus(status, pageable);
@@ -127,7 +135,7 @@ public class ListingService {
         return listings.map(l -> mapToResponseDto(l, 15));
     }
 
-    // Find available listings near a location.
+    // Find available listings near a location. Excludes expired food in SQL.
     @Transactional(readOnly = true)
     public Page<ListingResponseDto> findNearby(Double latitude, Double longitude, Double distanceInMeters,
                                                Pageable pageable, int urlExpiryMinutes) {
