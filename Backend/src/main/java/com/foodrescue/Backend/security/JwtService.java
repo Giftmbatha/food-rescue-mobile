@@ -18,12 +18,20 @@ import java.util.UUID;
  *
  * Token structure:
  * - Header: algorithm (HS256) and type (JWT)
- * - Payload: subject (userId), role, issuedAt, expiration
+ * - Payload: subject (email), role, token type, issuedAt, expiration
  * - Signature: HMAC-SHA256 of header + payload
  */
 @Service
 @Slf4j
 public class JwtService {
+
+    /** Value of the "type" claim on tokens that authenticate API requests. */
+    public static final String TOKEN_TYPE_ACCESS = "access";
+
+    /** Value of the "type" claim on tokens that may only be exchanged at /auth/refresh. */
+    public static final String TOKEN_TYPE_REFRESH = "refresh";
+
+    private static final String TOKEN_TYPE_CLAIM = "type";
 
     private final SecretKey secretKey;
     private final long accessTokenExpiration;
@@ -52,23 +60,23 @@ public class JwtService {
      * Short-lived (15 min) — used for API requests.
      */
     public String generateAccessToken(String email, String role) {
-        return buildToken(email, role, accessTokenExpiration);
+        return buildToken(email, role, TOKEN_TYPE_ACCESS, accessTokenExpiration);
     }
 
     /**
      * Generate refresh token for session renewal.
      *
      * Long-lived (7 days) — used to get new access tokens.
-     * Stored securely on mobile device.
+     * Can only be exchanged at /auth/refresh, never used as an access credential.
      */
     public String generateRefreshToken(String email) {
-        return buildToken(email, null, refreshTokenExpiration);
+        return buildToken(email, null, TOKEN_TYPE_REFRESH, refreshTokenExpiration);
     }
 
     /**
      * Core token builder.
      */
-    private String buildToken(String email, String role, long expirationMs) {
+    private String buildToken(String email, String role, String tokenType, long expirationMs) {
         Date now = new Date();
         Date expiry = new Date(now.getTime() + expirationMs);
 
@@ -76,6 +84,7 @@ public class JwtService {
                 .subject(email)
                 .issuedAt(now)
                 .expiration(expiry)
+                .claim(TOKEN_TYPE_CLAIM, tokenType)
                 .signWith(secretKey, Jwts.SIG.HS256);
 
         if (role != null) {
@@ -102,16 +111,20 @@ public class JwtService {
     }
 
     /**
-     * Validate token: signature correct and not expired.
+     * Validate token: signature correct, not expired, and of the expected type.
+     *
+     * The type check is essential: access and refresh tokens are signed with the
+     * same key, so without it a 7-day refresh token would be accepted as an
+     * access token for API requests.
      */
-    public boolean isTokenValid(String token) {
+    public boolean isTokenValid(String token, String expectedType) {
         try {
-            parseClaims(token);
-            return true;
+            Claims claims = parseClaims(token);
+            return expectedType.equals(claims.get(TOKEN_TYPE_CLAIM, String.class));
         } catch (ExpiredJwtException e) {
             log.warn("Token expired: {}", e.getMessage());
             return false;
-        } catch (JwtException e) {
+        } catch (JwtException | IllegalArgumentException e) {
             log.warn("Invalid token: {}", e.getMessage());
             return false;
         }

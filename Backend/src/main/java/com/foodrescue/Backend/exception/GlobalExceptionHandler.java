@@ -83,6 +83,29 @@ public class GlobalExceptionHandler {
     }
 
     /**
+     * Handle invalid, expired, or wrong-type tokens.
+     *
+     * Returns 401 so the client clears its session and sends the user back to
+     * login. Without this, InvalidTokenException would fall through to the
+     * catch-all handler and come back as 500.
+     */
+    @ExceptionHandler(InvalidTokenException.class)
+    public ResponseEntity<ApiResponse<Void>> handleInvalidToken(
+            InvalidTokenException ex) {
+
+        log.warn("Invalid token: {}", ex.getMessage());
+
+        ApiResponse.ErrorDetails errorDetails = ApiResponse.ErrorDetails.builder()
+                .code("INVALID_TOKEN")
+                .description(ex.getMessage())
+                .build();
+
+        return ResponseEntity
+                .status(HttpStatus.UNAUTHORIZED)
+                .body(ApiResponse.error(401, ex.getMessage(), errorDetails));
+    }
+
+    /**
      * Handle unexpected server errors.
      *
      * Catch-all for exceptions not handled by specific handlers.

@@ -2,6 +2,7 @@ package com.foodrescue.Backend.service;
 
 import com.foodrescue.Backend.dto.*;
 import com.foodrescue.Backend.entity.User;
+import com.foodrescue.Backend.exception.InvalidTokenException;
 import com.foodrescue.Backend.repository.UserRepository;
 import com.foodrescue.Backend.security.JwtService;
 import lombok.RequiredArgsConstructor;
@@ -86,15 +87,16 @@ public class AuthService {
 
     // Refresh access token using valid refresh token.
     public AuthResponseDto refresh(String refreshToken) {
-        // Validate refresh token
-        if (!jwtService.isTokenValid(refreshToken)) {
-            throw new IllegalArgumentException("Invalid or expired refresh token");
+        // Only a refresh token may be exchanged here. An access token is not
+        // a valid refresh credential even though it is signed with the same key.
+        if (!jwtService.isTokenValid(refreshToken, JwtService.TOKEN_TYPE_REFRESH)) {
+            throw new InvalidTokenException("Invalid or expired refresh token");
         }
 
         String email = jwtService.extractEmail(refreshToken);
 
         User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new IllegalArgumentException("User not found"));
+                .orElseThrow(() -> new InvalidTokenException("User not found"));
 
         // Issue new access token (refresh token remains valid until its own expiry)
         String newAccessToken = jwtService.generateAccessToken(user.getEmail(), user.getRole().name());

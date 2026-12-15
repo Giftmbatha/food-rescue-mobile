@@ -39,7 +39,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         final String jwt = authHeader.substring(7);
 
         try {
-            if (jwtService.isTokenValid(jwt)) {
+            if (jwtService.isTokenValid(jwt, JwtService.TOKEN_TYPE_ACCESS)) {
                 String email = jwtService.extractEmail(jwt);
 
                 UserDetails userDetails = userDetailsService.loadUserByUsername(email);
