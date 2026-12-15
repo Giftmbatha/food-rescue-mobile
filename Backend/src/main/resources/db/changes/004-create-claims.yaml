@@ -2,19 +2,7 @@ databaseChangeLog:
   - changeSet:
       id: 004-1
       author: foodrescue-team
-      comment: Create custom enum type for claim status
-      changes:
-        - sql:
-            sql: |
-              CREATE TYPE claim_status AS ENUM ('PENDING', 'APPROVED', 'REJECTED', 'COMPLETED', 'CANCELLED');
-      rollback:
-        - sql:
-            sql: DROP TYPE IF EXISTS claim_status;
-
-  - changeSet:
-      id: 004-2
-      author: foodrescue-team
-      comment: Create claims table — food rescue transaction lifecycle
+      comment: Create claims table - food rescue transaction lifecycle
       changes:
         - createTable:
             tableName: claims
@@ -31,20 +19,14 @@ databaseChangeLog:
                   type: UUID
                   constraints:
                     nullable: false
-                    foreignKeyName: fk_claims_listing
-                    references: listings(id)
-                    deleteCascade: true
               - column:
                   name: ngo_id
                   type: UUID
                   constraints:
                     nullable: false
-                    foreignKeyName: fk_claims_ngo
-                    references: ngos(id)
-                    deleteCascade: true
               - column:
                   name: status
-                  type: claim_status
+                  type: VARCHAR(20)
                   defaultValue: PENDING
                   constraints:
                     nullable: false
@@ -58,16 +40,16 @@ databaseChangeLog:
                   type: VARCHAR(300)
               - column:
                   name: donor_response
-                  type: VARCHAR(500)
+                  type: VARCHAR(300)
+              - column:
+                  name: completed_at
+                  type: TIMESTAMP
               - column:
                   name: donor_notified
                   type: BOOLEAN
                   defaultValueBoolean: false
                   constraints:
                     nullable: false
-              - column:
-                  name: completed_at
-                  type: TIMESTAMP
               - column:
                   name: created_at
                   type: TIMESTAMP
@@ -80,28 +62,40 @@ databaseChangeLog:
                   defaultValueComputed: CURRENT_TIMESTAMP
                   constraints:
                     nullable: false
-
+        - addForeignKeyConstraint:
+            baseTableName: claims
+            baseColumnNames: listing_id
+            constraintName: fk_claims_listing
+            referencedTableName: listings
+            referencedColumnNames: id
+            onDelete: CASCADE
+        - addForeignKeyConstraint:
+            baseTableName: claims
+            baseColumnNames: ngo_id
+            constraintName: fk_claims_ngo
+            referencedTableName: ngos
+            referencedColumnNames: id
+            onDelete: CASCADE
+        - sql:
+            sql: >
+              ALTER TABLE claims
+              ADD CONSTRAINT chk_claims_status CHECK (status IN (
+                'PENDING', 'APPROVED', 'REJECTED', 'CANCELLED', 'COMPLETED', 'EXPIRED'
+              ));
         - createIndex:
             tableName: claims
-            indexName: idx_claims_listing
+            indexName: idx_claims_listing_status
             columns:
               - column:
                   name: listing_id
-
+              - column:
+                  name: status
         - createIndex:
             tableName: claims
             indexName: idx_claims_ngo
             columns:
               - column:
                   name: ngo_id
-
-        - createIndex:
-            tableName: claims
-            indexName: idx_claims_status
-            columns:
-              - column:
-                  name: status
-
       rollback:
         - dropTable:
             tableName: claims

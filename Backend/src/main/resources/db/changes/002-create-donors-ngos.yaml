@@ -2,7 +2,7 @@ databaseChangeLog:
   - changeSet:
       id: 002-1
       author: foodrescue-team
-      comment: Create donors table — polymorphic profile linked to users
+      comment: Create donors table - profile keyed by the owning user's id
       changes:
         - createTable:
             tableName: donors
@@ -14,43 +14,36 @@ databaseChangeLog:
                     primaryKey: true
                     nullable: false
               - column:
-                  name: user_id
-                  type: UUID
-                  constraints:
-                    nullable: false
-                    unique: true
-                    foreignKeyName: fk_donor_user
-                    references: users(id)
-                    deleteCascade: true
-              - column:
                   name: org_name
                   type: VARCHAR(100)
                   constraints:
                     nullable: false
               - column:
                   name: org_type
-                  type: VARCHAR(50)
+                  type: VARCHAR(30)
+                  constraints:
+                    nullable: false
               - column:
                   name: address
-                  type: VARCHAR(200)
+                  type: VARCHAR(255)
                   constraints:
                     nullable: false
               - column:
                   name: latitude
-                  type: DECIMAL(10, 8)
+                  type: DOUBLE PRECISION
               - column:
                   name: longitude
-                  type: DECIMAL(11, 8)
+                  type: DOUBLE PRECISION
               - column:
                   name: contact_person
                   type: VARCHAR(100)
               - column:
                   name: phone
-                  type: VARCHAR(20)
+                  type: VARCHAR(255)
               - column:
                   name: rating_avg
-                  type: DECIMAL(2, 1)
-                  defaultValueNumeric: 0.0
+                  type: DOUBLE PRECISION
+                  defaultValueNumeric: 0
                   constraints:
                     nullable: false
               - column:
@@ -59,14 +52,26 @@ databaseChangeLog:
                   defaultValueComputed: CURRENT_TIMESTAMP
                   constraints:
                     nullable: false
-
-        - createIndex:
-            tableName: donors
-            indexName: idx_donors_user
-            columns:
               - column:
-                  name: user_id
-
+                  name: updated_at
+                  type: TIMESTAMP
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: donors
+            baseColumnNames: id
+            constraintName: fk_donors_user
+            referencedTableName: users
+            referencedColumnNames: id
+            onDelete: CASCADE
+        - sql:
+            sql: >
+              ALTER TABLE donors
+              ADD CONSTRAINT chk_donors_org_type CHECK (org_type IN (
+                'SUPERMARKET', 'RESTAURANT', 'BAKERY', 'HOTEL',
+                'CATERING', 'FARM', 'SUPPLIER', 'OTHER'
+              ));
       rollback:
         - dropTable:
             tableName: donors
@@ -74,7 +79,7 @@ databaseChangeLog:
   - changeSet:
       id: 002-2
       author: foodrescue-team
-      comment: Create ngos table — polymorphic profile for non-governmental organizations
+      comment: Create ngos table - profile keyed by the owning user's id
       changes:
         - createTable:
             tableName: ngos
@@ -85,15 +90,6 @@ databaseChangeLog:
                   constraints:
                     primaryKey: true
                     nullable: false
-              - column:
-                  name: user_id
-                  type: UUID
-                  constraints:
-                    nullable: false
-                    unique: true
-                    foreignKeyName: fk_ngo_user
-                    references: users(id)
-                    deleteCascade: true
               - column:
                   name: org_name
                   type: VARCHAR(100)
@@ -102,32 +98,30 @@ databaseChangeLog:
               - column:
                   name: reg_number
                   type: VARCHAR(50)
-                  constraints:
-                    nullable: false
               - column:
                   name: address
-                  type: VARCHAR(200)
+                  type: VARCHAR(255)
                   constraints:
                     nullable: false
               - column:
+                  name: phone
+                  type: VARCHAR(255)
+              - column:
                   name: latitude
-                  type: DECIMAL(10, 8)
+                  type: DOUBLE PRECISION
               - column:
                   name: longitude
-                  type: DECIMAL(11, 8)
+                  type: DOUBLE PRECISION
               - column:
                   name: contact_person
                   type: VARCHAR(100)
               - column:
                   name: service_area
-                  type: VARCHAR(500)
-              - column:
-                  name: phone
-                  type: VARCHAR(20)
+                  type: VARCHAR(100)
               - column:
                   name: rating_avg
-                  type: DECIMAL(2, 1)
-                  defaultValueNumeric: 0.0
+                  type: DOUBLE PRECISION
+                  defaultValueNumeric: 0
                   constraints:
                     nullable: false
               - column:
@@ -136,14 +130,19 @@ databaseChangeLog:
                   defaultValueComputed: CURRENT_TIMESTAMP
                   constraints:
                     nullable: false
-
-        - createIndex:
-            tableName: ngos
-            indexName: idx_ngos_user
-            columns:
               - column:
-                  name: user_id
-
+                  name: updated_at
+                  type: TIMESTAMP
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            baseTableName: ngos
+            baseColumnNames: id
+            constraintName: fk_ngos_user
+            referencedTableName: users
+            referencedColumnNames: id
+            onDelete: CASCADE
       rollback:
         - dropTable:
             tableName: ngos
@@ -155,13 +154,12 @@ databaseChangeLog:
       changes:
         - sql:
             sql: |
-              CREATE INDEX idx_donors_location ON donors 
-              USING GIST (ST_SetSRID(ST_MakePoint(longitude, latitude), 4326)::geography);
+              CREATE INDEX idx_donors_location ON donors
+              USING GIST ((ST_SetSRID(ST_MakePoint(longitude, latitude), 4326)::geography));
         - sql:
             sql: |
-              CREATE INDEX idx_ngos_location ON ngos 
-              USING GIST (ST_SetSRID(ST_MakePoint(longitude, latitude), 4326)::geography);
-
+              CREATE INDEX idx_ngos_location ON ngos
+              USING GIST ((ST_SetSRID(ST_MakePoint(longitude, latitude), 4326)::geography));
       rollback:
         - sql:
             sql: DROP INDEX IF EXISTS idx_donors_location;

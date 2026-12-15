@@ -2,30 +2,7 @@ databaseChangeLog:
   - changeSet:
       id: 003-1
       author: foodrescue-team
-      comment: Enable PostGIS extension for geospatial queries
-      changes:
-        - sql:
-            sql: CREATE EXTENSION IF NOT EXISTS postgis;
-      rollback:
-        - sql:
-            sql: DROP EXTENSION IF EXISTS postgis CASCADE;
-
-  - changeSet:
-      id: 003-2
-      author: foodrescue-team
-      comment: Create custom enum type for listing status
-      changes:
-        - sql:
-            sql: |
-              CREATE TYPE listing_status AS ENUM ('AVAILABLE', 'CLAIMED', 'COMPLETED', 'EXPIRED');
-      rollback:
-        - sql:
-            sql: DROP TYPE IF EXISTS listing_status;
-
-  - changeSet:
-      id: 003-3
-      author: foodrescue-team
-      comment: Create listings table — core food rescue postings
+      comment: Create listings table - core food rescue postings
       changes:
         - createTable:
             tableName: listings
@@ -42,9 +19,6 @@ databaseChangeLog:
                   type: UUID
                   constraints:
                     nullable: false
-                    foreignKeyName: fk_listings_donor
-                    references: donors(id)
-                    deleteCascade: true
               - column:
                   name: title
                   type: VARCHAR(100)
@@ -55,12 +29,12 @@ databaseChangeLog:
                   type: VARCHAR(500)
               - column:
                   name: category
-                  type: VARCHAR(50)
+                  type: VARCHAR(20)
                   constraints:
                     nullable: false
               - column:
                   name: quantity_kg
-                  type: DECIMAL(10, 2)
+                  type: DOUBLE PRECISION
                   constraints:
                     nullable: false
               - column:
@@ -69,16 +43,16 @@ databaseChangeLog:
                   constraints:
                     nullable: false
               - column:
-                  name: pickup_addr
-                  type: VARCHAR(200)
+                  name: pickup_address
+                  type: VARCHAR(255)
                   constraints:
                     nullable: false
               - column:
-                  name: latitude
-                  type: DECIMAL(10, 8)
+                  name: pickup_latitude
+                  type: DOUBLE PRECISION
               - column:
-                  name: longitude
-                  type: DECIMAL(11, 8)
+                  name: pickup_longitude
+                  type: DOUBLE PRECISION
               - column:
                   name: pickup_window
                   type: VARCHAR(100)
@@ -86,10 +60,16 @@ databaseChangeLog:
                     nullable: false
               - column:
                   name: status
-                  type: listing_status
+                  type: VARCHAR(20)
                   defaultValue: AVAILABLE
                   constraints:
                     nullable: false
+              - column:
+                  name: image_urls
+                  type: VARCHAR(1000)
+              - column:
+                  name: pickup_notes
+                  type: VARCHAR(300)
               - column:
                   name: allow_partial_claims
                   type: BOOLEAN
@@ -108,42 +88,53 @@ databaseChangeLog:
                   defaultValueComputed: CURRENT_TIMESTAMP
                   constraints:
                     nullable: false
-
+        - addForeignKeyConstraint:
+            baseTableName: listings
+            baseColumnNames: donor_id
+            constraintName: fk_listings_donor
+            referencedTableName: donors
+            referencedColumnNames: id
+            onDelete: CASCADE
+        - sql:
+            sql: >
+              ALTER TABLE listings
+              ADD CONSTRAINT chk_listings_category CHECK (category IN (
+                'BAKERY', 'PRODUCE', 'DAIRY', 'MEAT', 'PREPARED',
+                'BEVERAGES', 'GRAINS', 'CANNED', 'FROZEN', 'OTHER'
+              ));
+        - sql:
+            sql: >
+              ALTER TABLE listings
+              ADD CONSTRAINT chk_listings_status CHECK (status IN (
+                'AVAILABLE', 'CLAIMED', 'EXPIRED', 'COMPLETED'
+              ));
         - createIndex:
             tableName: listings
-            indexName: idx_listings_status
+            indexName: idx_listings_status_expiry
             columns:
               - column:
                   name: status
-
-        - createIndex:
-            tableName: listings
-            indexName: idx_listings_expiry
-            columns:
               - column:
                   name: expiry_date
-
         - createIndex:
             tableName: listings
             indexName: idx_listings_donor
             columns:
               - column:
                   name: donor_id
-
       rollback:
         - dropTable:
             tableName: listings
 
   - changeSet:
-      id: 003-4
+      id: 003-2
       author: foodrescue-team
       comment: Add GIST spatial index on listings for nearby search
       changes:
         - sql:
             sql: |
-              CREATE INDEX idx_listings_location ON listings 
-              USING GIST (ST_SetSRID(ST_MakePoint(longitude, latitude), 4326)::geography);
-
+              CREATE INDEX idx_listings_location ON listings
+              USING GIST ((ST_SetSRID(ST_MakePoint(pickup_longitude, pickup_latitude), 4326)::geography));
       rollback:
         - sql:
             sql: DROP INDEX IF EXISTS idx_listings_location;
