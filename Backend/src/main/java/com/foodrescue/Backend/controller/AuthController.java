@@ -1,7 +1,9 @@
 package com.foodrescue.Backend.controller;
 
 import com.foodrescue.Backend.dto.*;
+import com.foodrescue.Backend.security.AuthRateLimiter;
 import com.foodrescue.Backend.service.AuthService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -9,6 +11,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.Locale;
 
 // Authentication controller handling registration, login, and token refresh.
 @RestController
@@ -18,11 +22,17 @@ import org.springframework.web.bind.annotation.*;
 public class AuthController {
 
     private final AuthService authService;
+    private final AuthRateLimiter rateLimiter;
 
     // Register a new user account.
     @PostMapping("/register")
     public ResponseEntity<ApiResponse<UserResponseDto>> register(
-            @Valid @RequestBody UserRegistrationDto registrationDto) {
+            @Valid @RequestBody UserRegistrationDto registrationDto,
+            HttpServletRequest request) {
+
+        rateLimiter.checkAllowed(
+                "register:" + clientIp(request) + ":"
+                        + registrationDto.getEmail().toLowerCase(Locale.ROOT));
 
         log.info("Registration request for email: {}", registrationDto.getEmail());
 
@@ -36,13 +46,23 @@ public class AuthController {
     // Authenticate user and issue JWT tokens.
     @PostMapping("/login")
     public ResponseEntity<ApiResponse<AuthResponseDto>> login(
-            @Valid @RequestBody LoginRequestDto loginDto) {
+            @Valid @RequestBody LoginRequestDto loginDto,
+            HttpServletRequest request) {
+
+        rateLimiter.checkAllowed(
+                "login:" + clientIp(request) + ":"
+                        + loginDto.getEmail().toLowerCase(Locale.ROOT));
 
         log.info("Login attempt for email: {}", loginDto.getEmail());
 
         AuthResponseDto authResponse = authService.login(loginDto);
 
         return ResponseEntity.ok(ApiResponse.success(authResponse));
+    }
+
+    private String clientIp(HttpServletRequest request) {
+        String remote = request.getRemoteAddr();
+        return remote == null ? "unknown" : remote;
     }
 
     // Get current donor's profile.

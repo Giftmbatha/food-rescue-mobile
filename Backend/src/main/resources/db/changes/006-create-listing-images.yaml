@@ -2,7 +2,7 @@ databaseChangeLog:
   - changeSet:
       id: 006-1
       author: foodrescue-team
-      comment: Create listing_images table — links S3/MinIO objects to listings
+      comment: Create listing_images table - links stored objects to listings
       changes:
         - createTable:
             tableName: listing_images
@@ -19,9 +19,6 @@ databaseChangeLog:
                   type: UUID
                   constraints:
                     nullable: false
-                    foreignKeyName: fk_listing_images_listing
-                    references: listings(id)
-                    deleteCascade: true
               - column:
                   name: object_key
                   type: VARCHAR(500)
@@ -42,14 +39,25 @@ databaseChangeLog:
                   defaultValueComputed: CURRENT_TIMESTAMP
                   constraints:
                     nullable: false
-
+        - addForeignKeyConstraint:
+            baseTableName: listing_images
+            baseColumnNames: listing_id
+            constraintName: fk_listing_images_listing
+            referencedTableName: listings
+            referencedColumnNames: id
+            onDelete: CASCADE
         - createIndex:
             tableName: listing_images
             indexName: idx_listing_images_listing
             columns:
               - column:
                   name: listing_id
-
+        - createIndex:
+            tableName: listing_images
+            indexName: idx_listing_images_object_key
+            columns:
+              - column:
+                  name: object_key
       rollback:
         - dropTable:
             tableName: listing_images

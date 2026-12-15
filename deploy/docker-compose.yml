@@ -1,0 +1,100 @@
+name: food-rescue
+
+# Production stack for the Oracle Cloud Always Free VM.
+# Usage: copy .env.example to .env, fill in the values, then `docker compose up -d`.
+# Only Caddy publishes ports (80/443); Postgres, RustFS, and the backend stay on the
+# private compose network.
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    container_name: foodrescue-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - foodrescue
+
+  backend:
+    image: ${BACKEND_IMAGE}
+    container_name: foodrescue-backend
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
+      DB_USERNAME: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      STORAGE_ENDPOINT: http://rustfs:9000
+      STORAGE_BUCKET: ${STORAGE_BUCKET}
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY}
+      JWT_SECRET: ${JWT_SECRET}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
+    expose:
+      - "8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rustfs:
+        condition: service_started
+    networks:
+      - foodrescue
+
+  postgres:
+    image: postgis/postgis:16-3.4
+    container_name: foodrescue-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      TZ: Africa/Johannesburg
+      PGTZ: Africa/Johannesburg
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks:
+      - foodrescue
+
+  rustfs:
+    image: rustfs/rustfs:latest
+    container_name: foodrescue-rustfs
+    restart: unless-stopped
+    environment:
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY}
+      RUSTFS_ADDRESS: ":9000"
+      RUSTFS_CONSOLE_ADDRESS: ":9001"
+      RUSTFS_CONSOLE_ENABLE: "false"
+    volumes:
+      - rustfs_data:/data
+    command: /data
+    networks:
+      - foodrescue
+
+volumes:
+  caddy_data:
+  caddy_config:
+  postgres_data:
+  rustfs_data:
+
+networks:
+  foodrescue:
+    driver: bridge

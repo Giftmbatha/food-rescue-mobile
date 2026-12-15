@@ -442,9 +442,23 @@ FoodRescue/
 
 ### Backend
 
-Clone the repository and configure the backend environment with the required PostgreSQL database and application configuration.
+Clone the repository and start the local infrastructure (PostgreSQL with PostGIS and RustFS for images):
 
-Then run the Spring Boot application.
+```bash
+cd Backend
+docker compose up -d
+```
+
+Create `Backend/.env` from `Backend/.env.example` and fill in the values. At minimum the backend needs:
+
+```text
+DB_URL=jdbc:postgresql://localhost:5432/foodrescue
+DB_USERNAME=dev
+DB_PASSWORD=dev
+JWT_SECRET=<base64-encoded secret of at least 32 bytes>
+```
+
+Generate a secret with `openssl rand -base64 48`. Set these as environment variables in IntelliJ's run configuration (EnvFile plugin can load `Backend/.env`) or export them in your shell before running:
 
 ```bash
 ./mvnw spring-boot:run
@@ -455,6 +469,10 @@ On Windows:
 ```bash
 mvnw.cmd spring-boot:run
 ```
+
+Liquibase creates the schema on startup and Hibernate validates it (`ddl-auto: validate`). If you previously ran an older database, reset it with `docker compose down -v && docker compose up -d` in `Backend/`.
+
+Production deployment (Oracle Cloud Always Free VM + Docker Compose + Caddy + RustFS) is documented in [`deploy/README.md`](deploy/README.md).
 
 ### Flutter
 

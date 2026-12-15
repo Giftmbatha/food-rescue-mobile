@@ -1,20 +1,19 @@
 package com.foodrescue.Backend.listener;
 
-import com.foodrescue.Backend.config.RabbitConfig;
-import com.foodrescue.Backend.entity.Notification;
 import com.foodrescue.Backend.event.NotificationEvent;
-import com.foodrescue.Backend.repository.NotificationRepository;
 import com.foodrescue.Backend.service.PushNotificationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.amqp.rabbit.annotation.RabbitListener;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
- * RabbitMQ consumer for notification events.
+ * Handles notification events after the creating transaction commits.
  *
- * Runs asynchronously from the main API thread.
- * Handles: push notification delivery, updating delivery status.
+ * Runs asynchronously so push delivery never blocks or fails the API request.
+ * Push delivery itself is still a stub until the FCM milestone.
  */
 @Component
 @RequiredArgsConstructor
@@ -22,26 +21,20 @@ import org.springframework.stereotype.Component;
 public class NotificationListener {
 
     private final PushNotificationService pushNotificationService;
-    private final NotificationRepository notificationRepository;
 
-    @RabbitListener(queues = RabbitConfig.NOTIFICATION_QUEUE)
+    @Async
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void handleNotificationEvent(NotificationEvent event) {
         log.info("Received notification event: {} for user {}",
                 event.getEventType(), event.getRecipientUserId());
 
         try {
-            // Attempt push delivery
             boolean delivered = pushNotificationService.sendPushNotification(event);
-
-            // Update notification record with delivery status
-            // We need to find the notification by related entity + user
-            // For now, we track delivery separately or update the latest
             log.info("Push notification delivery result: {}", delivered);
-
         } catch (Exception e) {
+            // Swallow after logging: there is no broker retry queue any more, and a
+            // failed push must not surface to the user who triggered the event.
             log.error("Failed to process notification event: {}", event.getEventType(), e);
-            // Message will be retried or moved to DLQ based on RabbitMQ config
-            throw e; // Re-throw to trigger retry/DLQ
         }
     }
 }

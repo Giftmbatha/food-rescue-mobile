@@ -68,6 +68,14 @@ public class ListingImageService {
         attachImages(listing, objectKeys, captions);
     }
 
+    /**
+     * Remove database references to an image that has been deleted from storage.
+     */
+    @Transactional
+    public void removeImageRecords(String objectKey) {
+        listingImageRepository.deleteByObjectKey(objectKey);
+    }
+
     // Get images with stable backend URLs for a listing.
     @Transactional(readOnly = true)
     public List<ListingImageDto> getImagesWithUrls(Listing listing, int urlExpiryMinutes) {
