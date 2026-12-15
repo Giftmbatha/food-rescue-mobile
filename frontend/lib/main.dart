@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/theme/app_theme.dart';
+import 'providers/auth_provider.dart';
 import 'router.dart';
 import 'screens/splash/splash_screen.dart';
 
@@ -21,11 +22,42 @@ Future<void> main() async {
   );
 }
 
-class FoodRescueApp extends ConsumerWidget {
+class FoodRescueApp extends ConsumerStatefulWidget {
   const FoodRescueApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<FoodRescueApp> createState() => _FoodRescueAppState();
+}
+
+class _FoodRescueAppState extends ConsumerState<FoodRescueApp>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(
+    AppLifecycleState state,
+  ) {
+    super.didChangeAppLifecycleState(state);
+
+    if (state == AppLifecycleState.resumed) {
+      // Re-validate the session (and refresh the access token) when the app
+      // comes back from the background.
+      ref.read(authProvider.notifier).refreshSessionOnResume();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final router = ref.watch(routerProvider);
 
     return MaterialApp.router(

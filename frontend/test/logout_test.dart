@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -16,7 +17,8 @@ void main() {
   test(
     'logout discards both tokens without calling the backend',
     () async {
-      SharedPreferences.setMockInitialValues({
+      SharedPreferences.setMockInitialValues({});
+      FlutterSecureStorage.setMockInitialValues({
         'access_token': 'access-token-value',
         'refresh_token': 'refresh-token-value',
       });
@@ -36,8 +38,9 @@ void main() {
       expect(requestCount, 0);
       expect(await api.accessToken, isNull);
 
-      final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString('refresh_token'), isNull);
+      const secure = FlutterSecureStorage();
+      expect(await secure.read(key: 'access_token'), isNull);
+      expect(await secure.read(key: 'refresh_token'), isNull);
     },
   );
 

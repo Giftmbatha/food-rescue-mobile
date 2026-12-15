@@ -9,17 +9,41 @@ import '../core/config/app_config.dart';
 import '../core/errors/app_exception.dart';
 import '../core/storage/token_storage.dart';
 
+/// Result of trying to exchange the stored refresh token for a new access
+/// token.
+enum RefreshOutcome {
+  /// A new access token was stored; the caller may retry its request.
+  success,
+
+  /// The server rejected the refresh token. Tokens were cleared and
+  /// [TokenStorage.sessionExpired] was emitted.
+  invalidSession,
+
+  /// Could not reach or understand the server. The session is kept so a later
+  /// attempt can succeed.
+  networkError,
+}
+
 class ApiService {
   ApiService({
     http.Client? client,
     TokenStorage? tokenStorage,
   })  : _client = client ?? http.Client(),
-        _tokens = tokenStorage ?? TokenStorage();
+        _tokens = tokenStorage ?? TokenStorage.shared;
 
   final http.Client _client;
   final TokenStorage _tokens;
 
+  /// The refresh currently running, shared by every [ApiService] instance so
+  /// concurrent 401s trigger exactly one /auth/refresh request.
+  static Future<RefreshOutcome>? _refreshInFlight;
+
   Future<String?> get accessToken => _tokens.accessToken;
+
+  /// Visible for testing: forget an in-flight refresh between tests.
+  static void resetRefreshState() {
+    _refreshInFlight = null;
+  }
 
   Future<dynamic> get(
     String endpoint, {
@@ -73,39 +97,31 @@ class ApiService {
       '${AppConfig.baseUrl}$endpoint',
     );
 
-    final request =
-        http.MultipartRequest('POST', uri);
-
     final token = await _tokens.accessToken;
 
-    if (token != null) {
-      request.headers['Authorization'] =
-          'Bearer $token';
-    }
-
-    final detectedMime =
-        mimeType ?? _mimeTypeFromPath(filePath);
-
-    request.files.add(
-      await http.MultipartFile.fromPath(
-        'file',
-        filePath,
-        contentType:
-            MediaType.parse(detectedMime),
-        filename: File(filePath).uri.pathSegments.last,
-      ),
+    var response = await _sendMultipart(
+      uri,
+      filePath,
+      token: token,
+      mimeType: mimeType,
+      extraFields: extraFields,
     );
 
-    if (extraFields != null) {
-      request.fields.addAll(extraFields);
+    if (response.statusCode == 401) {
+      final recovered = await _recoverFromUnauthorized(
+        tokenUsed: token,
+      );
+
+      if (recovered) {
+        response = await _sendMultipart(
+          uri,
+          filePath,
+          token: await _tokens.accessToken,
+          mimeType: mimeType,
+          extraFields: extraFields,
+        );
+      }
     }
-
-    final streamed = await _client
-        .send(request)
-        .timeout(AppConfig.receiveTimeout);
-
-    final response =
-        await http.Response.fromStream(streamed);
 
     return _handleResponse(response);
   }
@@ -115,6 +131,7 @@ class ApiService {
     String endpoint, {
     Map<String, dynamic>? body,
     Map<String, String>? queryParameters,
+    bool canRetry = true,
   }) async {
     final uri = Uri.parse(
       '${AppConfig.baseUrl}$endpoint',
@@ -124,63 +141,83 @@ class ApiService {
 
     final token = await _tokens.accessToken;
 
+    final response = await _send(
+      method,
+      uri,
+      token: token,
+      body: body,
+    );
+
+    if (response.statusCode == 401 &&
+        canRetry &&
+        !_isPublicAuthEndpoint(endpoint)) {
+      final recovered = await _recoverFromUnauthorized(
+        tokenUsed: token,
+      );
+
+      if (recovered) {
+        // Retry at most once. A second 401 is surfaced to the caller.
+        return _request(
+          method,
+          endpoint,
+          body: body,
+          queryParameters: queryParameters,
+          canRetry: false,
+        );
+      }
+    }
+
+    return _handleResponse(response);
+  }
+
+  Future<http.Response> _send(
+    String method,
+    Uri uri, {
+    String? token,
+    Map<String, dynamic>? body,
+  }) async {
     final headers = <String, String>{
       'Accept': 'application/json',
       'Content-Type': 'application/json',
     };
 
-    if (token != null) {
-      headers['Authorization'] =
-          'Bearer $token';
+    if (token != null && token.isNotEmpty) {
+      headers['Authorization'] = 'Bearer $token';
     }
-
-    late http.Response response;
 
     try {
       switch (method) {
         case 'GET':
-          response = await _client
-              .get(uri, headers: headers)
-              .timeout(
+          return await _client.get(uri, headers: headers).timeout(
                 AppConfig.receiveTimeout,
               );
-          break;
 
         case 'POST':
-          response = await _client
+          return await _client
               .post(
                 uri,
                 headers: headers,
-                body: body == null
-                    ? null
-                    : jsonEncode(body),
+                body: body == null ? null : jsonEncode(body),
               )
               .timeout(
                 AppConfig.receiveTimeout,
               );
-          break;
 
         case 'PUT':
-          response = await _client
+          return await _client
               .put(
                 uri,
                 headers: headers,
-                body: body == null
-                    ? null
-                    : jsonEncode(body),
+                body: body == null ? null : jsonEncode(body),
               )
               .timeout(
                 AppConfig.receiveTimeout,
               );
-          break;
 
         case 'DELETE':
-          response = await _client
-              .delete(uri, headers: headers)
-              .timeout(
+          return await _client.delete(uri, headers: headers).timeout(
                 AppConfig.receiveTimeout,
               );
-          break;
 
         default:
           throw ApiException(
@@ -196,8 +233,185 @@ class ApiService {
         'Unable to connect to the server.',
       );
     }
+  }
 
-    return _handleResponse(response);
+  Future<http.Response> _sendMultipart(
+    Uri uri,
+    String filePath, {
+    String? token,
+    String? mimeType,
+    Map<String, String>? extraFields,
+  }) async {
+    final request = http.MultipartRequest('POST', uri);
+
+    if (token != null && token.isNotEmpty) {
+      request.headers['Authorization'] = 'Bearer $token';
+    }
+
+    final detectedMime = mimeType ?? _mimeTypeFromPath(filePath);
+
+    request.files.add(
+      await http.MultipartFile.fromPath(
+        'file',
+        filePath,
+        contentType: MediaType.parse(detectedMime),
+        filename: File(filePath).uri.pathSegments.last,
+      ),
+    );
+
+    if (extraFields != null) {
+      request.fields.addAll(extraFields);
+    }
+
+    try {
+      final streamed =
+          await _client.send(request).timeout(AppConfig.receiveTimeout);
+
+      return await http.Response.fromStream(streamed);
+    } on TimeoutException {
+      throw const ApiException(
+        'The server took too long to respond.',
+      );
+    } on SocketException {
+      throw const ApiException(
+        'Unable to connect to the server.',
+      );
+    }
+  }
+
+  /// Decide what to do after a 401.
+  ///
+  /// Returns true when the request should be retried with a (possibly newly
+  /// refreshed) access token.
+  Future<bool> _recoverFromUnauthorized({
+    String? tokenUsed,
+  }) async {
+    // Another request may already have refreshed while this one was in
+    // flight. If the stored token changed, just retry with the new one.
+    final current = await _tokens.accessToken;
+    if (current != null && current.isNotEmpty && current != tokenUsed) {
+      return true;
+    }
+
+    final outcome = await refreshAccessToken();
+    return outcome == RefreshOutcome.success;
+  }
+
+  /// Exchange the stored refresh token for a new access token.
+  ///
+  /// Concurrent callers share one in-flight request (single-flight), so a
+  /// burst of 401s produces exactly one /auth/refresh call.
+  Future<RefreshOutcome> refreshAccessToken() {
+    final inFlight = _refreshInFlight;
+    if (inFlight != null) {
+      return inFlight;
+    }
+
+    final future = _performRefresh().whenComplete(() {
+      _refreshInFlight = null;
+    });
+
+    _refreshInFlight = future;
+    return future;
+  }
+
+  Future<RefreshOutcome> _performRefresh() async {
+    final refreshToken = await _tokens.refreshToken;
+
+    if (refreshToken == null || refreshToken.isEmpty) {
+      await _tokens.expireSession();
+      return RefreshOutcome.invalidSession;
+    }
+
+    final uri = Uri.parse(
+      '${AppConfig.baseUrl}/auth/refresh',
+    );
+
+    http.Response response;
+
+    try {
+      response = await _client
+          .post(
+            uri,
+            headers: {
+              'Accept': 'application/json',
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({
+              'refreshToken': refreshToken,
+            }),
+          )
+          .timeout(
+            AppConfig.receiveTimeout,
+          );
+    } on TimeoutException {
+      return RefreshOutcome.networkError;
+    } on SocketException {
+      return RefreshOutcome.networkError;
+    } catch (_) {
+      return RefreshOutcome.networkError;
+    }
+
+    if (response.statusCode == 400 ||
+        response.statusCode == 401 ||
+        response.statusCode == 403) {
+      // The refresh token is invalid or expired: the session is over.
+      await _tokens.expireSession();
+      return RefreshOutcome.invalidSession;
+    }
+
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      // Server-side or transient failure: keep the session for a later try.
+      return RefreshOutcome.networkError;
+    }
+
+    try {
+      final decoded = jsonDecode(response.body);
+      final data = _unwrapData(decoded);
+
+      final newAccessToken = data?['accessToken'];
+      final rotatedRefreshToken = data?['refreshToken'];
+
+      if (newAccessToken is! String || newAccessToken.isEmpty) {
+        return RefreshOutcome.networkError;
+      }
+
+      await _tokens.saveTokens(
+        accessToken: newAccessToken,
+        refreshToken:
+            rotatedRefreshToken is String && rotatedRefreshToken.isNotEmpty
+                ? rotatedRefreshToken
+                : refreshToken,
+      );
+
+      return RefreshOutcome.success;
+    } catch (_) {
+      return RefreshOutcome.networkError;
+    }
+  }
+
+  Map<String, dynamic>? _unwrapData(
+    dynamic decoded,
+  ) {
+    if (decoded is! Map<String, dynamic>) {
+      return null;
+    }
+
+    final data = decoded['data'];
+
+    if (data is Map<String, dynamic>) {
+      return data;
+    }
+
+    return decoded;
+  }
+
+  /// Endpoints that must never trigger a token refresh: they either have no
+  /// session yet or are the refresh call itself (avoiding retry loops).
+  bool _isPublicAuthEndpoint(String endpoint) {
+    return endpoint == '/auth/login' ||
+        endpoint == '/auth/register' ||
+        endpoint == '/auth/refresh';
   }
 
   dynamic _handleResponse(
@@ -213,8 +427,7 @@ class ApiService {
       }
     }
 
-    if (response.statusCode >= 200 &&
-        response.statusCode < 300) {
+    if (response.statusCode >= 200 && response.statusCode < 300) {
       return decoded;
     }
 
@@ -236,17 +449,14 @@ class ApiService {
       ];
 
       for (final value in candidates) {
-        if (value != null &&
-            value.toString().trim().isNotEmpty) {
+        if (value != null && value.toString().trim().isNotEmpty) {
           return value.toString();
         }
 
         final nested = data['data'];
 
         if (nested is Map<String, dynamic>) {
-          final nestedMessage =
-              nested['message'] ??
-                  nested['error'];
+          final nestedMessage = nested['message'] ?? nested['error'];
 
           if (nestedMessage != null) {
             return nestedMessage.toString();

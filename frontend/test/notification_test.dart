@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -15,6 +16,7 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
   });
 
   NotificationRepository repositoryWith(
@@ -60,8 +62,7 @@ void main() {
         },
       );
 
-      final notifications =
-          await repository.getNotifications();
+      final notifications = await repository.getNotifications();
 
       expect(notifications, hasLength(1));
       expect(
@@ -99,8 +100,7 @@ void main() {
         },
       );
 
-      final notifications =
-          await repository.getNotifications();
+      final notifications = await repository.getNotifications();
 
       expect(notifications, hasLength(1));
       expect(

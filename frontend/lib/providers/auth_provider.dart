@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import '../core/storage/token_storage.dart';
 import '../models/user_model.dart';
 import '../repositories/auth_repository.dart';
 import '../repositories/profile_repository.dart';
@@ -29,11 +32,9 @@ class AuthState {
   });
 
   bool get isAuthenticated =>
-      status == AuthStatus.authenticated ||
-      status == AuthStatus.needsProfile;
+      status == AuthStatus.authenticated || status == AuthStatus.needsProfile;
 
-  bool get needsOrganizationSetup =>
-      status == AuthStatus.needsProfile;
+  bool get needsOrganizationSetup => status == AuthStatus.needsProfile;
 
   AuthState copyWith({
     AuthStatus? status,
@@ -45,8 +46,7 @@ class AuthState {
       status: status ?? this.status,
       user: user ?? this.user,
       hasOrganizationProfile:
-          hasOrganizationProfile ??
-              this.hasOrganizationProfile,
+          hasOrganizationProfile ?? this.hasOrganizationProfile,
       error: error,
     );
   }
@@ -58,50 +58,106 @@ class Auth extends _$Auth {
   late AuthRepository _authRepository;
   late ProfileRepository _profileRepository;
 
+  StreamSubscription<void>? _sessionSubscription;
+  bool _isRestoring = false;
+
   @override
   Future<AuthState> build() async {
     _api = ApiService();
-    _authRepository =
-        AuthRepository(_api);
-    _profileRepository =
-        ProfileRepository(_api);
+    _authRepository = AuthRepository(_api);
+    _profileRepository = ProfileRepository(_api);
+
+    // A rejected refresh token clears the tokens and emits on this stream.
+    _sessionSubscription?.cancel();
+    _sessionSubscription = TokenStorage.shared.sessionExpired.listen((_) {
+      _handleSessionExpired();
+    });
+    ref.onDispose(() {
+      _sessionSubscription?.cancel();
+    });
 
     return _restoreSession();
   }
 
-  Future<AuthState> _restoreSession() async {
-    final token = await _api.accessToken;
+  void _handleSessionExpired() {
+    // During startup restore the returned AuthState already reflects the
+    // missing session, and setting state mid-build is unnecessary.
+    if (_isRestoring || !ref.mounted) {
+      return;
+    }
 
-    if (token == null) {
-      return const AuthState(
+    state = const AsyncData(
+      AuthState(
         status: AuthStatus.unauthenticated,
-      );
+      ),
+    );
+  }
+
+  Future<AuthState> _restoreSession() async {
+    _isRestoring = true;
+
+    try {
+      final token = await _api.accessToken;
+
+      if (token == null) {
+        return const AuthState(
+          status: AuthStatus.unauthenticated,
+        );
+      }
+
+      try {
+        final userJson = await _authRepository.me();
+
+        final user = UserModel.fromJson(userJson);
+
+        final hasProfile = await _checkProfile(user.role);
+
+        return AuthState(
+          status:
+              hasProfile ? AuthStatus.authenticated : AuthStatus.needsProfile,
+          user: user,
+          hasOrganizationProfile: hasProfile,
+        );
+      } catch (_) {
+        await _api.clearTokens();
+
+        return const AuthState(
+          status: AuthStatus.unauthenticated,
+        );
+      }
+    } finally {
+      _isRestoring = false;
+    }
+  }
+
+  /// Re-validate the session when the app returns to the foreground.
+  ///
+  /// A request made after the access token expired refreshes transparently
+  /// in [ApiService]; if the refresh token is rejected, the session-expired
+  /// listener signs the user out. Network errors leave the session intact so
+  /// the app keeps working until connectivity returns.
+  Future<void> refreshSessionOnResume() async {
+    final current = state.value;
+
+    if (current == null || !current.isAuthenticated) {
+      return;
     }
 
     try {
-      final userJson =
-          await _authRepository.me();
+      final userJson = await _authRepository.me();
+      final user = UserModel.fromJson(userJson);
+      final hasProfile = await _checkProfile(user.role);
 
-      final user =
-          UserModel.fromJson(userJson);
-
-      final hasProfile =
-          await _checkProfile(user.role);
-
-      return AuthState(
-        status: hasProfile
-            ? AuthStatus.authenticated
-            : AuthStatus.needsProfile,
-        user: user,
-        hasOrganizationProfile:
-            hasProfile,
+      state = AsyncData(
+        AuthState(
+          status:
+              hasProfile ? AuthStatus.authenticated : AuthStatus.needsProfile,
+          user: user,
+          hasOrganizationProfile: hasProfile,
+        ),
       );
     } catch (_) {
-      await _api.clearTokens();
-
-      return const AuthState(
-        status: AuthStatus.unauthenticated,
-      );
+      // Handled by the session-expired listener or left for the next resume.
     }
   }
 
@@ -112,35 +168,29 @@ class Auth extends _$Auth {
     state = const AsyncLoading();
 
     try {
-      final response =
-          await _authRepository.login(
+      final response = await _authRepository.login(
         email: email,
         password: password,
       );
 
       final data = _unwrap(response);
 
-      final accessToken =
-          _token(data, [
+      final accessToken = _token(data, [
         'accessToken',
         'access_token',
         'token',
       ]);
 
-      final refreshToken =
-          _token(data, [
+      final refreshToken = _token(data, [
         'refreshToken',
         'refresh_token',
       ]);
 
-      if (accessToken == null ||
-          refreshToken == null) {
+      if (accessToken == null || refreshToken == null) {
         state = AsyncData(
           const AuthState(
-            status:
-                AuthStatus.unauthenticated,
-            error:
-                'Login response did not contain authentication tokens.',
+            status: AuthStatus.unauthenticated,
+            error: 'Login response did not contain authentication tokens.',
           ),
         );
         return false;
@@ -151,23 +201,18 @@ class Auth extends _$Auth {
         refreshToken,
       );
 
-      final userJson =
-          await _authRepository.me();
+      final userJson = await _authRepository.me();
 
-      final user =
-          UserModel.fromJson(userJson);
+      final user = UserModel.fromJson(userJson);
 
-      final hasProfile =
-          await _checkProfile(user.role);
+      final hasProfile = await _checkProfile(user.role);
 
       state = AsyncData(
         AuthState(
-          status: hasProfile
-              ? AuthStatus.authenticated
-              : AuthStatus.needsProfile,
+          status:
+              hasProfile ? AuthStatus.authenticated : AuthStatus.needsProfile,
           user: user,
-          hasOrganizationProfile:
-              hasProfile,
+          hasOrganizationProfile: hasProfile,
         ),
       );
 
@@ -175,8 +220,7 @@ class Auth extends _$Auth {
     } catch (e) {
       state = AsyncData(
         AuthState(
-          status:
-              AuthStatus.unauthenticated,
+          status: AuthStatus.unauthenticated,
           error: e.toString(),
         ),
       );
@@ -212,8 +256,7 @@ class Auth extends _$Auth {
     } catch (e) {
       state = AsyncData(
         AuthState(
-          status:
-              AuthStatus.unauthenticated,
+          status: AuthStatus.unauthenticated,
           error: e.toString(),
         ),
       );
@@ -227,50 +270,34 @@ class Auth extends _$Auth {
   }) async {
     final current = state.value;
 
-    if (current == null ||
-        current.user == null) {
+    if (current == null || current.user == null) {
       return false;
     }
 
     try {
       if (current.user!.role == 'DONOR') {
         await _profileRepository.createDonorProfile(
-          orgName:
-              payload['orgName'].toString(),
-          orgType:
-              payload['orgType'].toString(),
-          address:
-              payload['address'].toString(),
-          contactPerson:
-              payload['contactPerson'].toString(),
+          orgName: payload['orgName'].toString(),
+          orgType: payload['orgType'].toString(),
+          address: payload['address'].toString(),
+          contactPerson: payload['contactPerson'].toString(),
           phone: payload['phone']?.toString(),
-          latitude:
-              payload['latitude'] as double?,
-          longitude:
-              payload['longitude'] as double?,
+          latitude: payload['latitude'] as double?,
+          longitude: payload['longitude'] as double?,
         );
       } else {
         await _profileRepository.createNgoProfile(
-          orgName:
-              payload['orgName'].toString(),
-          registrationNumber:
-              payload['registrationNumber']
-                  .toString(),
-          address:
-              payload['address'].toString(),
-          contactPerson:
-              payload['contactPerson'].toString(),
-          serviceArea:
-              payload['serviceArea'].toString(),
-          latitude:
-              payload['latitude'] as double?,
-          longitude:
-              payload['longitude'] as double?,
+          orgName: payload['orgName'].toString(),
+          registrationNumber: payload['registrationNumber'].toString(),
+          address: payload['address'].toString(),
+          contactPerson: payload['contactPerson'].toString(),
+          serviceArea: payload['serviceArea'].toString(),
+          latitude: payload['latitude'] as double?,
+          longitude: payload['longitude'] as double?,
         );
       }
 
-      final refreshed =
-          await _restoreSession();
+      final refreshed = await _restoreSession();
 
       state = AsyncData(refreshed);
 
@@ -305,14 +332,10 @@ class Auth extends _$Auth {
   ) async {
     switch (role?.toUpperCase()) {
       case 'DONOR':
-        return await _profileRepository
-                .getMyDonorProfile() !=
-            null;
+        return await _profileRepository.getMyDonorProfile() != null;
 
       case 'NGO':
-        return await _profileRepository
-                .getMyNgoProfile() !=
-            null;
+        return await _profileRepository.getMyNgoProfile() != null;
 
       default:
         return false;
@@ -338,8 +361,7 @@ class Auth extends _$Auth {
     for (final key in keys) {
       final value = data[key];
 
-      if (value is String &&
-          value.isNotEmpty) {
+      if (value is String && value.isNotEmpty) {
         return value;
       }
     }
@@ -348,29 +370,20 @@ class Auth extends _$Auth {
   }
 }
 
-final isAuthenticatedProvider =
-    Provider<bool>((ref) {
-  final auth =
-      ref.watch(authProvider);
+final isAuthenticatedProvider = Provider<bool>((ref) {
+  final auth = ref.watch(authProvider);
 
-  return auth.value?.isAuthenticated ??
-      false;
+  return auth.value?.isAuthenticated ?? false;
 });
 
-final hasOrganizationProfileProvider =
-    Provider<bool>((ref) {
-  final auth =
-      ref.watch(authProvider);
+final hasOrganizationProfileProvider = Provider<bool>((ref) {
+  final auth = ref.watch(authProvider);
 
-  return auth.value
-          ?.hasOrganizationProfile ??
-      false;
+  return auth.value?.hasOrganizationProfile ?? false;
 });
 
-final userRoleProvider =
-    Provider<String?>((ref) {
-  final auth =
-      ref.watch(authProvider);
+final userRoleProvider = Provider<String?>((ref) {
+  final auth = ref.watch(authProvider);
 
   return auth.value?.user?.role;
 });
