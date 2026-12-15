@@ -2,6 +2,7 @@ package com.foodrescue.Backend.config;
 
 import com.foodrescue.Backend.security.JwtAuthenticationFilter;
 import com.foodrescue.Backend.security.CustomUserDetailsService;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -43,6 +44,10 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/register").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/login").permitAll()
+                        // Must be public: its whole purpose is to be called WITH an
+                        // expired access token. Requiring auth here makes refresh
+                        // unreachable and forces a re-login every 15 minutes.
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/refresh").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/auth/health").permitAll()
 
                         // Public image reads: listing photos are not sensitive, and
@@ -50,6 +55,19 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/images/view/**").permitAll()
 
                         .anyRequest().authenticated()
+                )
+                // Return a predictable 401 for missing/expired credentials.
+                // Without this Spring falls back to 403, which the client cannot
+                // distinguish from a genuine permission error, so it would never
+                // attempt a refresh.
+                .exceptionHandling(ex -> ex
+                        .authenticationEntryPoint((request, response, authException) -> {
+                            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                            response.setContentType("application/json");
+                            response.getWriter().write(
+                                    "{\"status\":401,\"message\":\"Authentication required\"}"
+                            );
+                        })
                 )
                 .authenticationProvider(authenticationProvider())
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
