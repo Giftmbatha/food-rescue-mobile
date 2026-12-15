@@ -39,7 +39,7 @@ Color listingStatusColor(String status) {
     case 'CLAIMED':
       return AppColors.brandGreen;
     case 'COMPLETED':
-      return AppColors.leaf;
+      return AppColors.brandGreen;
     case 'EXPIRED':
       return AppColors.danger;
     default:

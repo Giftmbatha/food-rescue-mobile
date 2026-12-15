@@ -58,7 +58,7 @@ ThemeData buildAppTheme() {
         vertical: 16,
       ),
       hintStyle: TextStyle(
-        color: AppColors.muted.withValues(alpha: 0.75),
+        color: AppColors.muted,
       ),
       labelStyle: const TextStyle(color: AppColors.muted),
       border: fieldBorder,

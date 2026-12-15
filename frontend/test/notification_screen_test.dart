@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:food_rescue_mobile/core/theme/app_colors.dart';
 import 'package:food_rescue_mobile/models/notification_model.dart';
 import 'package:food_rescue_mobile/providers/notification_provider.dart';
 import 'package:food_rescue_mobile/repositories/notification_repository.dart';
@@ -95,6 +96,32 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(repository.markedRead, ['n1']);
+    },
+  );
+
+  testWidgets(
+    'renders timestamps with a readable colour',
+    (tester) async {
+      final repository = _FakeNotificationRepository([
+        NotificationModel(
+          id: 'n1',
+          type: 'CLAIM_APPROVED',
+          title: 'Claim approved!',
+          body: 'The donor approved your pickup.',
+          isRead: false,
+          createdAt: DateTime.now(),
+        ),
+      ]);
+
+      await tester.pumpWidget(_app(repository));
+      await tester.pumpAndSettle();
+
+      final timestamp = tester.widget<Text>(
+        find.text('Just now'),
+      );
+
+      expect(timestamp.style?.color, AppColors.muted);
+      expect(timestamp.style?.fontWeight, FontWeight.w500);
     },
   );
 

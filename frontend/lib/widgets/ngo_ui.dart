@@ -144,6 +144,8 @@ class ExpiryPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final expired = urgency.remaining == Duration.zero;
+    final foreground =
+        expired ? Colors.white : AppColors.brandGreenDark;
 
     return Container(
       padding: const EdgeInsets.symmetric(
@@ -157,18 +159,18 @@ class ExpiryPill extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(
+          Icon(
             Icons.schedule_rounded,
             size: 14,
-            color: Colors.white,
+            color: foreground,
           ),
           const SizedBox(width: 5),
           Text(
             urgency.label,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w700,
-              color: Colors.white,
+              color: foreground,
             ),
           ),
         ],
@@ -184,6 +186,12 @@ class FreshnessBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final statusColor = urgency.remaining == Duration.zero
+        ? AppColors.danger
+        : urgency.isUrgent
+            ? AppColors.amber
+            : AppColors.brandGreen;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -202,7 +210,7 @@ class FreshnessBar extends StatelessWidget {
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
-                color: urgency.color,
+                color: statusColor,
               ),
             ),
           ],

@@ -709,7 +709,7 @@ class _CreateListingScreenState
                 label: 'Tip',
                 icon: Icons.lightbulb_outline_rounded,
                 background: AppColors.gold,
-                foreground: Colors.white,
+                foreground: AppColors.brandGreenDark,
               ),
               SizedBox(width: 12),
               Expanded(
