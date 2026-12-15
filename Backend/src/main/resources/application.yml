@@ -1,16 +1,18 @@
-# Spring Boot configuration for Food Rescue backend
+# Base Spring Boot configuration shared by every environment.
+# Secrets and deployment-specific values come from environment variables.
+# Production overrides live in application-prod.yml.
 spring:
   application:
     name: food-rescue-backend
 
   # Database Configuration
   datasource:
-    url: jdbc:postgresql://localhost:5432/foodrescue
-    username: dev
-    password: dev
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/foodrescue}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
     driver-class-name: org.postgresql.Driver
 
-  # Liquibase Configuration
+  # Liquibase is the single source of truth for schema changes.
   liquibase:
     enabled: true
     change-log: classpath:db/changelog/db.changelog-master.yaml
@@ -20,56 +22,62 @@ spring:
   # JPA / Hibernate configuration
   jpa:
     hibernate:
-      ddl-auto: update # validation checks schema matches entities, does not modify DB
-    show-sql: true # logs SQL queries during development
+      ddl-auto: validate # Fail startup on schema drift instead of altering tables
+    open-in-view: false
+    show-sql: false
 
-  # Redis configuration
-  data:
-    redis:
-      host: localhost
-      port: 6379
-      # No password for local dev (Redis configured without AUTH)
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
 
-  # RabbitMQ configuration
-  rabbitmq:
-    host: localhost
-    port: 5672
-    username: dev
-    password: dev
+server:
+  port: ${PORT:8080}
+  forward-headers-strategy: native
+  error:
+    include-message: never
+    include-stacktrace: never
 
-# Local object storage (RustFS, S3-compatible; previously MinIO).
-# The backend runs on the host, so it reaches storage through localhost.
-# Use STORAGE_ENDPOINT=http://rustfs:9000 if the backend runs inside Docker.
+# Object storage (RustFS / MinIO compatible).
+# The backend runs on the host in development, so it reaches local storage through localhost.
+# Use STORAGE_ENDPOINT=http://rustfs:9000 when the backend runs inside Docker.
 image:
-  bucket: food-rescue
-  max-size-mb: 5
+  bucket: ${STORAGE_BUCKET:food-rescue}
+  max-size-mb: ${IMAGE_MAX_SIZE_MB:5}
   minio:
     endpoint: ${STORAGE_ENDPOINT:http://localhost:9000}
     access-key: ${RUSTFS_ACCESS_KEY:rustfs_admin}
     secret-key: ${RUSTFS_SECRET_KEY:rustf_sadmin}
 
 application:
-  # JWT Configuration
   jwt:
-    secret: ${JWT_SECRET:Y2hvb3NlLWEtc2VjdXJlLWJhY2tlbmQtand0LXNlY3JldC1rZXktZm9yLWZvb2QtcmVzY3Vl}
-    access-token-expiration-ms: 900000        # 15 minutes
-    refresh-token-expiration-ms: 604800000    # 7 days
-  # Server configuration
-server:
-  port: 8080
+    # Required in every environment: startup fails when JWT_SECRET is not set.
+    secret: ${JWT_SECRET}
+    access-token-expiration-ms: ${JWT_ACCESS_TOKEN_EXPIRATION_MS:900000}
+    refresh-token-expiration-ms: ${JWT_REFRESH_TOKEN_EXPIRATION_MS:604800000}
 
-  # Logging
+app:
+  cors:
+    # Comma-separated list of allowed browser origins. Empty = no cross-origin access.
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:}
+  expiry:
+    sweep-interval-ms: ${LISTING_EXPIRY_SWEEP_INTERVAL_MS:300000}
+  auth:
+    rate-limit:
+      # Login and registration attempts per IP + email within the window.
+      max-attempts: ${AUTH_RATE_LIMIT_MAX_ATTEMPTS:10}
+      window-ms: ${AUTH_RATE_LIMIT_WINDOW_MS:900000}
+
 logging:
   level:
-    com.foodrescue.backend: DEBUG
-    org.hibernate.SQL: DEBUG
-    org.hibernate.type.descriptor.sql.BasicBinder: TRACE
-  # Actuator endpoints for health checks
+    root: INFO
+    com.foodrescue.backend: INFO
+
 management:
   endpoints:
     web:
       exposure:
-        include: health, info, metrics
+        include: health,info
   endpoint:
     health:
-      show-details: always
+      show-details: never

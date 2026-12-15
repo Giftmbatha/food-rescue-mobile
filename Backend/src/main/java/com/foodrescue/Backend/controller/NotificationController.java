@@ -17,7 +17,7 @@ import java.util.UUID;
 /**
  * REST endpoints for in-app notifications.
  *
- * Push notifications are handled asynchronously via RabbitMQ.
+ * Push notifications are handled asynchronously via Spring events.
  * This controller only serves the in-app notification center.
  */
 @RestController

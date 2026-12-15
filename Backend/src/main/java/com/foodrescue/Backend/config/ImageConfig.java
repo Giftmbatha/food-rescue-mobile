@@ -14,17 +14,17 @@ import java.util.List;
 @ConfigurationProperties(prefix = "image")
 public class ImageConfig {
 
-    private String storage = "minio"; // "minio" or "S3"
+    private String storage = "minio"; // S3-compatible object storage
     private int maxSizeMb = 5;
     private List<String> allowedTypes = List.of("image/jpeg", "image/png", "image/webp");
-    private String bucket = "foodrescue-images";
+    private String bucket = "food-rescue";
 
     @Getter
     @Setter
     public static class minioConfig {
         private String endpoint = "http://localhost:9000";
-        private String accessKey = "minioadmin";
-        private String secretKey = "minioadmin";
+        private String accessKey = "";
+        private String secretKey = "";
     }
 
     private minioConfig minio = new minioConfig();

@@ -1,6 +1,5 @@
 package com.foodrescue.Backend.service;
 
-import com.foodrescue.Backend.config.RabbitConfig;
 import com.foodrescue.Backend.dto.NotificationResponseDto;
 import com.foodrescue.Backend.entity.Notification;
 import com.foodrescue.Backend.entity.NotificationType;
@@ -10,7 +9,7 @@ import com.foodrescue.Backend.event.NotificationEventType;
 import com.foodrescue.Backend.repository.NotificationRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -27,14 +26,14 @@ public class NotificationService {
 
     private final NotificationRepository notificationRepository;
     private final CurrentUserService currentUserService;
-    private final RabbitTemplate rabbitTemplate;
+    private final ApplicationEventPublisher eventPublisher;
 
     /**
      * Create and persist an in-app notification.
-     * Also publishes event to RabbitMQ for push delivery.
+     * Also publishes a Spring event for push delivery after the transaction commits.
      * <p>
-     * This is the main entry point — business services call this,
-     * not RabbitMQ directly, to ensure in-app notification is always saved.
+     * This is the main entry point - business services call this,
+     * not the event listener, to ensure in-app notification is always saved.
      */
     @Transactional
     public void createNotification(
@@ -69,13 +68,9 @@ public class NotificationService {
                 .relatedEntityId(extractEntityId(dataPayload))
                 .build();
 
-        rabbitTemplate.convertAndSend(
-                RabbitConfig.NOTIFICATION_EXCHANGE,
-                "notification." + type.name().toLowerCase(),
-                event
-        );
+        eventPublisher.publishEvent(event);
 
-        log.info("Notification event published to RabbitMQ: {}", event.getEventType());
+        log.info("Notification event published: {}", event.getEventType());
 
     }
 

@@ -6,7 +6,6 @@ import io.minio.http.Method;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -14,15 +13,14 @@ import java.io.InputStream;
 import java.util.concurrent.TimeUnit;
 
 /**
- * MinIO implementation for local development.
+ * S3-compatible object storage backed by the MinIO client.
  *
- * Runs in Docker (see docker-compose.yml). API-compatible with AWS S3,
- * so switching to production S3 is a config change, not code change.
+ * Used in every profile: locally against MinIO/RustFS and in production
+ * against RustFS on the Oracle VM. Switching storage servers is a config change.
  */
 @Service
 @RequiredArgsConstructor
 @Slf4j
-@Profile({"dev", "default"})
 public class MinioImageStorageService implements ImageStorageService {
 
     private final ImageConfig imageConfig;

@@ -13,8 +13,9 @@ import java.util.UUID;
 /**
  * Domain event for notification system.
  *
- * Published to RabbitMQ by business services (ClaimService, ListingService).
- * Consumed by NotificationListener to send push + persist in-app.
+ * Published by business services (ClaimService, ListingService) when a
+ * notification is created, and consumed asynchronously by NotificationListener
+ * for push delivery.
  */
 @Data
 @Builder

@@ -4,10 +4,13 @@ import com.foodrescue.Backend.dto.ApiResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -103,6 +106,85 @@ public class GlobalExceptionHandler {
         return ResponseEntity
                 .status(HttpStatus.UNAUTHORIZED)
                 .body(ApiResponse.error(401, ex.getMessage(), errorDetails));
+    }
+
+    /**
+     * Handle failed login attempts and other authentication failures.
+     *
+     * BadCredentialsException must not fall through to the catch-all handler:
+     * a wrong password is a client error (401), not a server error (500).
+     * The message is intentionally generic so it cannot be used to probe
+     * which emails are registered.
+     */
+    @ExceptionHandler(AuthenticationException.class)
+    public ResponseEntity<ApiResponse<Void>> handleAuthenticationFailure(
+            AuthenticationException ex) {
+
+        log.warn("Authentication failed: {}", ex.getClass().getSimpleName());
+
+        ApiResponse.ErrorDetails errorDetails = ApiResponse.ErrorDetails.builder()
+                .code("INVALID_CREDENTIALS")
+                .description("Invalid email or password")
+                .build();
+
+        return ResponseEntity
+                .status(HttpStatus.UNAUTHORIZED)
+                .body(ApiResponse.error(401, "Invalid email or password", errorDetails));
+    }
+
+    /**
+     * Handle @PreAuthorize denials raised inside controller methods.
+     */
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ApiResponse<Void>> handleAccessDenied(AccessDeniedException ex) {
+        log.warn("Access denied: {}", ex.getMessage());
+
+        ApiResponse.ErrorDetails errorDetails = ApiResponse.ErrorDetails.builder()
+                .code("ACCESS_DENIED")
+                .description("You do not have permission to perform this action")
+                .build();
+
+        return ResponseEntity
+                .status(HttpStatus.FORBIDDEN)
+                .body(ApiResponse.error(403, "Access denied", errorDetails));
+    }
+
+    /**
+     * Handle uploads larger than the configured multipart limits.
+     */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMaxUploadSize(
+            MaxUploadSizeExceededException ex) {
+
+        log.warn("Upload rejected: {}", ex.getMessage());
+
+        ApiResponse.ErrorDetails errorDetails = ApiResponse.ErrorDetails.builder()
+                .code("PAYLOAD_TOO_LARGE")
+                .description("Uploaded file is too large")
+                .build();
+
+        return ResponseEntity
+                .status(HttpStatus.PAYLOAD_TOO_LARGE)
+                .body(ApiResponse.error(413, "Uploaded file is too large", errorDetails));
+    }
+
+    /**
+     * Handle rate-limited auth requests.
+     */
+    @ExceptionHandler(TooManyRequestsException.class)
+    public ResponseEntity<ApiResponse<Void>> handleTooManyRequests(
+            TooManyRequestsException ex) {
+
+        log.warn("Rate limit exceeded: {}", ex.getMessage());
+
+        ApiResponse.ErrorDetails errorDetails = ApiResponse.ErrorDetails.builder()
+                .code("RATE_LIMITED")
+                .description(ex.getMessage())
+                .build();
+
+        return ResponseEntity
+                .status(HttpStatus.TOO_MANY_REQUESTS)
+                .body(ApiResponse.error(429, ex.getMessage(), errorDetails));
     }
 
     /**
