@@ -2,6 +2,10 @@ package com.foodrescue.Backend.controller;
 
 import com.foodrescue.Backend.config.ImageConfig;
 import com.foodrescue.Backend.dto.ImageUploadResponse;
+import com.foodrescue.Backend.entity.User;
+import com.foodrescue.Backend.service.CurrentUserService;
+import com.foodrescue.Backend.service.ListingImageService;
+import com.foodrescue.Backend.service.storage.ImageObjectKeys;
 import com.foodrescue.Backend.service.storage.ImageStorageService;
 import com.foodrescue.Backend.service.storage.ImageStorageService.StoredImage;
 import lombok.RequiredArgsConstructor;
@@ -9,6 +13,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
@@ -17,11 +22,11 @@ import java.io.InputStream;
 import java.time.Duration;
 
 /**
- * REST endpoint for image uploads.
+ * REST endpoint for image uploads, reads, and deletes.
  *
- * Returns object keys — callers (ListingController) attach these to their entities.
- *
- * Security: Only authenticated users can upload. Caller validates ownership.
+ * Object keys are always scoped to their uploader:
+ * {@code <folder>/<userId>/<uuid>.<ext>}. That makes ownership verifiable from
+ * the key alone, including for uploads that have not been attached to a listing yet.
  */
 @RestController
 @RequestMapping("/api/v1/images")
@@ -31,12 +36,14 @@ public class ImageUploadController {
 
     private final ImageStorageService imageStorageService;
     private final ImageConfig imageConfig;
+    private final CurrentUserService currentUserService;
+    private final ListingImageService listingImageService;
 
     /**
      * Upload a single image.
      *
      * @param file the image file
-     * @param folder optional folder prefix (e.g., "listings", "avatars")
+     * @param folder optional folder prefix (e.g., "listings"); restricted to a single safe path segment
      * @return object key and pre-signed URL
      */
     @PostMapping("/upload")
@@ -44,18 +51,19 @@ public class ImageUploadController {
             @RequestParam("file") MultipartFile file,
             @RequestParam(value = "folder", required = false, defaultValue = "") String folder) {
 
-        // Validation
         validateFile(file);
 
-        // Normalize folder: ensure trailing slash if provided
-        String normalizedFolder = folder.isEmpty() ? "" : folder.endsWith("/") ? folder : folder + "/";
+        User currentUser = currentUserService.getCurrentUser();
 
-        String objectKey = imageStorageService.uploadImage(file, normalizedFolder);
+        // Force every upload under the caller's own namespace, regardless of what
+        // the client sends. Ownership checks on delete rely on this layout.
+        String folderPrefix = ImageObjectKeys.folderPrefix(
+                sanitizeFolder(folder), currentUser.getId());
 
-        // Generate short-lived URL for immediate use
+        String objectKey = imageStorageService.uploadImage(file, folderPrefix);
         String presignedUrl = imageStorageService.generatePresignedUrl(objectKey, 15);
 
-        log.info("Image uploaded: {} by user {}", objectKey, getCurrentUserId());
+        log.info("Image uploaded: {} by user {}", objectKey, currentUser.getId());
 
         return ResponseEntity.ok(ImageUploadResponse.builder()
                 .objectKey(objectKey)
@@ -73,7 +81,7 @@ public class ImageUploadController {
      */
     @GetMapping("/view/{*objectKey}")
     public ResponseEntity<StreamingResponseBody> viewImage(@PathVariable String objectKey) {
-        String key = objectKey.startsWith("/") ? objectKey.substring(1) : objectKey;
+        String key = stripLeadingSlash(objectKey);
 
         StoredImage image;
         try {
@@ -116,30 +124,41 @@ public class ImageUploadController {
 
     /**
      * Delete an image by object key.
-     * Caller must verify ownership before calling.
+     *
+     * Only the user who uploaded the image may delete it. Ownership is checked
+     * from the user-id segment of the key; anyone else gets 403.
      */
-    @DeleteMapping("/{objectKey}")
+    @DeleteMapping("/{*objectKey}")
     public ResponseEntity<Void> deleteImage(@PathVariable String objectKey) {
-        // TODO: Verify user owns this image before deleting
-        imageStorageService.deleteImage(objectKey);
+        String key = stripLeadingSlash(objectKey);
+        User currentUser = currentUserService.getCurrentUser();
+
+        if (!ImageObjectKeys.isOwnedBy(key, currentUser.getId())) {
+            log.warn("User {} attempted to delete image '{}' they do not own",
+                    currentUser.getId(), key);
+            throw new AccessDeniedException("You can only delete your own images");
+        }
+
+        listingImageService.removeImageRecords(key);
+        imageStorageService.deleteImage(key);
+
+        log.info("Image deleted: {} by user {}", key, currentUser.getId());
         return ResponseEntity.noContent().build();
     }
 
-    // --- Validation ---
+    // --- Validation and ownership ---
 
     private void validateFile(MultipartFile file) {
         if (file.isEmpty()) {
             throw new IllegalArgumentException("File is empty");
         }
 
-        // Size check
         long maxSizeBytes = (long) imageConfig.getMaxSizeMb() * 1024 * 1024;
         if (file.getSize() > maxSizeBytes) {
             throw new IllegalArgumentException(
                     "File too large. Max size: " + imageConfig.getMaxSizeMb() + "MB");
         }
 
-        // Type check
         String contentType = file.getContentType();
         if (contentType == null || !imageConfig.getAllowedTypes().contains(contentType)) {
             throw new IllegalArgumentException(
@@ -147,8 +166,18 @@ public class ImageUploadController {
         }
     }
 
-    private String getCurrentUserId() {
-        // TODO: Integrate with CurrentUserService
-        return "anonymous";
+    /**
+     * Keep only a single safe path segment. Unknown input falls back to "listings".
+     */
+    private String sanitizeFolder(String folder) {
+        if (folder == null) {
+            return "listings";
+        }
+        String cleaned = folder.replaceAll("[^a-zA-Z0-9_-]", "");
+        return cleaned.isEmpty() ? "listings" : cleaned;
+    }
+
+    private String stripLeadingSlash(String key) {
+        return key.startsWith("/") ? key.substring(1) : key;
     }
 }

@@ -13,4 +13,6 @@ public interface ListingImageRepository extends JpaRepository<ListingImage, UUID
     List<ListingImage> findByListingIdOrderByDisplayOrderAsc(UUID listingId);
 
     void deleteByListingId(UUID listingId);
+
+    void deleteByObjectKey(String objectKey);
 }

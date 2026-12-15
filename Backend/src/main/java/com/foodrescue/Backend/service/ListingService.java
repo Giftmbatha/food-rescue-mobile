@@ -9,6 +9,7 @@ import com.foodrescue.Backend.entity.User;
 import com.foodrescue.Backend.repository.DonorRepository;
 import com.foodrescue.Backend.repository.ListingRepository;
 import com.foodrescue.Backend.entity.FoodCategory;
+import com.foodrescue.Backend.service.storage.ImageObjectKeys;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -16,6 +17,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.UUID;
 
 // Service for food listing operations.
@@ -49,6 +51,9 @@ public class ListingService {
 
         Donor donor = donorRepository.findById(currentUser.getId())
                 .orElseThrow(() -> new IllegalArgumentException("Donor profile not found: "));
+
+        // Refuse object keys uploaded by another user.
+        requireOwnedImageKeys(dto.getImageObjectKeys(), currentUser.getId());
 
         Listing listing = Listing.builder()
                 .donor(donor)
@@ -144,6 +149,8 @@ public class ListingService {
             throw new IllegalStateException("You can only update your own listings");
         }
 
+        requireOwnedImageKeys(dto.getImageObjectKeys(), currentUser.getId());
+
         // Update fields
         listing.setTitle(dto.getTitle());
         listing.setDescription(dto.getDescription());
@@ -203,6 +210,17 @@ public class ListingService {
         listingRepository.save(listing);
 
         log.info("Listing soft-deleted: {}", listingId);
+    }
+
+    private void requireOwnedImageKeys(List<String> keys, UUID userId) {
+        if (keys == null || keys.isEmpty()) {
+            return;
+        }
+        for (String key : keys) {
+            if (!ImageObjectKeys.isOwnedBy(key, userId)) {
+                throw new IllegalStateException("You can only attach images you uploaded");
+            }
+        }
     }
 
     // Map entity to response DTO.
