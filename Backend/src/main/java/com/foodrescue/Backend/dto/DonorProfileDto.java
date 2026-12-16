@@ -1,5 +1,6 @@
 package com.foodrescue.Backend.dto;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.foodrescue.Backend.entity.Donor;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -39,8 +40,9 @@ public class DonorProfileDto {
     @Size(max = 20, message = "Phone must not exceed 20 characters")
     private String phone;
 
+    // Server-computed; never accepted from profile create/update payloads.
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private Double ratingAvg;
-    private Integer totalListings;
-    private Integer totalClaimsReceived;
+    private Integer totalListings;    private Integer totalClaimsReceived;
     private Double totalKgDonated;
 }

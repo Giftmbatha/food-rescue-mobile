@@ -9,6 +9,7 @@ import com.foodrescue.Backend.entity.User;
 import com.foodrescue.Backend.repository.ClaimRepository;
 import com.foodrescue.Backend.repository.ListingRepository;
 import com.foodrescue.Backend.repository.NgoRepository;
+import com.foodrescue.Backend.repository.RatingRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -36,6 +37,8 @@ class ClaimServiceExpiryTest {
     @Mock
     private NgoRepository ngoRepository;
     @Mock
+    private RatingRepository ratingRepository;
+    @Mock
     private CurrentUserService currentUserService;
     @Mock
     private NotificationService notificationService;
@@ -50,6 +53,7 @@ class ClaimServiceExpiryTest {
                 claimRepository,
                 listingRepository,
                 ngoRepository,
+                ratingRepository,
                 currentUserService,
                 notificationService);
     }

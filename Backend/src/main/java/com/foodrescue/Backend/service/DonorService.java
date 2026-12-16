@@ -9,6 +9,7 @@ import com.foodrescue.Backend.entity.User;
 import com.foodrescue.Backend.repository.ClaimRepository;
 import com.foodrescue.Backend.repository.DonorRepository;
 import com.foodrescue.Backend.repository.ListingRepository;
+import com.foodrescue.Backend.repository.RatingRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -24,6 +25,7 @@ public class DonorService {
     private final DonorRepository donorRepository;
     private final ListingRepository listingRepository;
     private final ClaimRepository claimRepository;
+    private final RatingRepository ratingRepository;
     private final CurrentUserService currentUserService;
 
     /**
@@ -149,7 +151,7 @@ public class DonorService {
                 .completedClaims((int) completedClaims)
                 .totalKgDonated(totalKg != null ? totalKg : 0.0)
                 .averageRating(donor.getRatingAvg())
-                .ratingCount(0) // TODO: Implement rating system
+                .ratingCount((int) ratingRepository.countByRateeId(donorId))
                 .build();
     }
 

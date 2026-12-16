@@ -1,0 +1,14 @@
+databaseChangeLog:
+  - changeSet:
+      id: 008-1
+      author: foodrescue-team
+      comment: One rating per participant per claim; also speeds up duplicate checks
+      changes:
+        - addUniqueConstraint:
+            tableName: ratings
+            columnNames: claim_id, rater_id
+            constraintName: uq_ratings_claim_rater
+      rollback:
+        - dropUniqueConstraint:
+            tableName: ratings
+            constraintName: uq_ratings_claim_rater

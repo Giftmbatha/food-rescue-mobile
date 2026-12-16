@@ -15,3 +15,5 @@ databaseChangeLog:
       file: db/changes/006-create-listing-images.yaml
   - include:
       file: db/changes/007-create-ratings.yaml
+  - include:
+      file: db/changes/008-rating-constraints.yaml
