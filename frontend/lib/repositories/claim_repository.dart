@@ -88,6 +88,23 @@ class ClaimRepository {
     );
   }
 
+  Future<void> submitRating({
+    required String claimId,
+    required int score,
+    String? comment,
+  }) async {
+    await _api.post(
+      '/ratings',
+      body: {
+        'claimId': claimId,
+        'score': score,
+        if (comment != null &&
+            comment.trim().isNotEmpty)
+          'comment': comment.trim(),
+      },
+    );
+  }
+
   Map<String, dynamic> _unwrapMap(
       dynamic response,
       ) {

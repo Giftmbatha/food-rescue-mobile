@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_colors.dart';
 import '../../models/claim_model.dart';
 import '../../providers/claim_provider.dart';
+import '../../widgets/claim_rating_card.dart';
 import '../../widgets/ngo_ui.dart';
 import '../../widgets/pickup_location_card.dart';
 
@@ -237,6 +238,10 @@ class _ClaimDetailsScreenState
                 ),
               ],
             ),
+          ],
+          if (status == 'COMPLETED') ...[
+            const SizedBox(height: 16),
+            ClaimRatingCard(claim: claim),
           ],
         ],
       ),

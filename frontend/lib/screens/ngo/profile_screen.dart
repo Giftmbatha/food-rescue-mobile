@@ -8,6 +8,7 @@ import '../../providers/ngo_provider.dart';
 import '../../providers/sync_provider.dart';
 import '../../widgets/logout_button.dart';
 import '../../widgets/ngo_ui.dart';
+import '../../widgets/rating_stars.dart';
 
 class NgoProfileScreen extends ConsumerStatefulWidget {
   const NgoProfileScreen({super.key});
@@ -257,6 +258,11 @@ class _NgoProfileScreenState
               ),
             ),
           ],
+        ),
+        const SizedBox(height: 10),
+        RatingSummary(
+          average: stats.averageRating,
+          count: stats.ratingCount,
         ),
       ],
     );
