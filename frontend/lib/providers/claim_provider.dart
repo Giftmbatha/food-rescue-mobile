@@ -209,6 +209,46 @@ class ClaimNotifier extends Notifier<ClaimState> {
     }
   }
 
+  Future<bool> rateClaim({
+    required String claimId,
+    required int score,
+    String? comment,
+  }) async {
+    state = state.copyWith(
+      isSubmitting: true,
+      error: null,
+    );
+
+    try {
+      await _repository.submitRating(
+        claimId: claimId,
+        score: score,
+        comment: comment,
+      );
+
+      // Reload so canRate/myRating reflect what the server stored.
+      final claim = await _repository.getClaim(
+        claimId,
+      );
+
+      _replaceClaim(claim);
+
+      state = state.copyWith(
+        selectedClaim: claim,
+        isSubmitting: false,
+      );
+
+      return true;
+    } catch (e) {
+      state = state.copyWith(
+        isSubmitting: false,
+        error: e.toString(),
+      );
+
+      return false;
+    }
+  }
+
   void _replaceClaim(
       ClaimModel updated,
       ) {

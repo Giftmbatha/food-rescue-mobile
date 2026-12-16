@@ -2,6 +2,7 @@ package com.foodrescue.Backend.exception;
 
 import com.foodrescue.Backend.dto.ApiResponse;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -185,6 +186,30 @@ public class GlobalExceptionHandler {
         return ResponseEntity
                 .status(HttpStatus.TOO_MANY_REQUESTS)
                 .body(ApiResponse.error(429, ex.getMessage(), errorDetails));
+    }
+
+    /**
+     * Handle database constraint violations that slip past service checks.
+     *
+     * Example: two simultaneous rating requests for the same claim and rater.
+     * The unique constraint wins the race; the client still gets a 409.
+     */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ApiResponse<Void>> handleDataIntegrity(
+            DataIntegrityViolationException ex) {
+
+        log.warn("Data integrity violation: {}",
+                ex.getMostSpecificCause().getMessage());
+
+        ApiResponse.ErrorDetails errorDetails = ApiResponse.ErrorDetails.builder()
+                .code("CONFLICT")
+                .description("This action conflicts with existing data")
+                .build();
+
+        return ResponseEntity
+                .status(HttpStatus.CONFLICT)
+                .body(ApiResponse.error(409,
+                        "This action conflicts with existing data", errorDetails));
     }
 
     /**

@@ -1,5 +1,6 @@
 package com.foodrescue.Backend.dto;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
@@ -43,6 +44,8 @@ public class NgoProfileDto {
     @Size(max = 20, message = "Phone must not exceed 20 characters")
     private String phone;
 
+    // Server-computed; never accepted from profile create/update payloads.
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private Double ratingAvg;
     private Integer totalClaims;
     private Integer totalPickupsCompleted;

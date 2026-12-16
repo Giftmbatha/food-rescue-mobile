@@ -9,6 +9,7 @@ import '../../providers/profile_provider.dart';
 import '../../providers/sync_provider.dart';
 import '../../widgets/logout_button.dart';
 import '../../widgets/ngo_ui.dart';
+import '../../widgets/rating_stars.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({
@@ -351,30 +352,39 @@ class ProfileScreen extends ConsumerWidget {
         return const SizedBox.shrink();
       },
       data: (stats) {
-        return Row(
+        return Column(
           children: [
-            Expanded(
-              child: _statCard(
-                Icons.inventory_2_outlined,
-                stats.totalListings.toString(),
-                'Listings',
-              ),
+            Row(
+              children: [
+                Expanded(
+                  child: _statCard(
+                    Icons.inventory_2_outlined,
+                    stats.totalListings.toString(),
+                    'Listings',
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _statCard(
+                    Icons.volunteer_activism_outlined,
+                    stats.completedClaims.toString(),
+                    'Completed',
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _statCard(
+                    Icons.scale_outlined,
+                    '${stats.totalKgDonated.toStringAsFixed(1)} kg',
+                    'Rescued',
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _statCard(
-                Icons.volunteer_activism_outlined,
-                stats.completedClaims.toString(),
-                'Completed',
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _statCard(
-                Icons.scale_outlined,
-                '${stats.totalKgDonated.toStringAsFixed(1)} kg',
-                'Rescued',
-              ),
+            const SizedBox(height: 10),
+            RatingSummary(
+              average: stats.averageRating,
+              count: stats.ratingCount,
             ),
           ],
         );

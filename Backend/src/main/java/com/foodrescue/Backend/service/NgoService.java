@@ -9,6 +9,7 @@ import com.foodrescue.Backend.entity.Ngo;
 import com.foodrescue.Backend.entity.User;
 import com.foodrescue.Backend.repository.ClaimRepository;
 import com.foodrescue.Backend.repository.NgoRepository;
+import com.foodrescue.Backend.repository.RatingRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -23,6 +24,7 @@ public class NgoService {
 
     private final NgoRepository ngoRepository;
     private final ClaimRepository claimRepository;
+    private final RatingRepository ratingRepository;
     private final CurrentUserService currentUserService;
 
 
@@ -59,7 +61,7 @@ public class NgoService {
                 .contactPerson(dto.getContactPerson())
                 .serviceArea(dto.getServiceArea())
                 .phone(dto.getPhone())
-                .ratingAvg(dto.getRatingAvg())
+                .ratingAvg(0.0)
                 .build();
 
         Ngo saved = ngoRepository.save(ngo);
@@ -138,7 +140,7 @@ public class NgoService {
                 .completedPickups((int) completedPickups)
                 .totalKgReceived(totalKg != null ? totalKg : 0.0)
                 .averageRating(ngo.getRatingAvg())
-                .ratingCount(0) // TODO: Implement rating system
+                .ratingCount((int) ratingRepository.countByRateeId(ngoId))
                 .build();
     }
 

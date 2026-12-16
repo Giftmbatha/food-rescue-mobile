@@ -27,6 +27,11 @@ class ClaimModel {
   final String? pickupNotes;
   final bool? allowPartialClaims;
 
+  // Post-pickup rating by the signed-in participant
+  final bool canRate;
+  final int? myRatingScore;
+  final String? myRatingComment;
+
   const ClaimModel({
     this.id,
     this.listingId,
@@ -53,6 +58,10 @@ class ClaimModel {
     this.pickupWindow,
     this.pickupNotes,
     this.allowPartialClaims,
+
+    this.canRate = false,
+    this.myRatingScore,
+    this.myRatingComment,
   });
 
   factory ClaimModel.fromJson(
@@ -119,6 +128,15 @@ class ClaimModel {
 
       allowPartialClaims:
       json['allowPartialClaims'] as bool?,
+
+      canRate:
+      json['canRate'] as bool? ?? false,
+
+      myRatingScore:
+      _toInt(json['myRatingScore']),
+
+      myRatingComment:
+      json['myRatingComment']?.toString(),
     );
   }
 
@@ -142,6 +160,20 @@ class ClaimModel {
     }
 
     return double.tryParse(
+      value.toString(),
+    );
+  }
+
+  static int? _toInt(dynamic value) {
+    if (value == null) {
+      return null;
+    }
+
+    if (value is num) {
+      return value.toInt();
+    }
+
+    return int.tryParse(
       value.toString(),
     );
   }

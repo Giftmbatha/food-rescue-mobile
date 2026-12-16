@@ -6,6 +6,7 @@ import com.foodrescue.Backend.dto.ClaimResponseDto;
 import com.foodrescue.Backend.repository.ClaimRepository;
 import com.foodrescue.Backend.repository.ListingRepository;
 import com.foodrescue.Backend.repository.NgoRepository;
+import com.foodrescue.Backend.repository.RatingRepository;
 import com.foodrescue.Backend.entity.*;
 import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
@@ -15,8 +16,10 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -26,6 +29,7 @@ public class ClaimService {
     private final ClaimRepository claimRepository;
     private final ListingRepository listingRepository;
     private final NgoRepository ngoRepository;
+    private final RatingRepository ratingRepository;
     private final CurrentUserService currentUserService;
     private final NotificationService notificationService;
 
@@ -95,7 +99,7 @@ public class ClaimService {
         );
 
         log.info("Claim created: {} on listing {}", saved.getId(), listing.getId());
-        return mapToResponseDto(saved);
+        return mapToResponseDto(saved, currentUser);
 
     }
 
@@ -138,7 +142,7 @@ public class ClaimService {
 
         log.info("Claim approved: {}", claimId);
 
-        return mapToResponseDto(saved);
+        return mapToResponseDto(saved, currentUser);
     }
 
     // Donor rejects pending claim.
@@ -183,7 +187,7 @@ public class ClaimService {
 
         log.info("Claim rejected: {}", claimId);
 
-        return mapToResponseDto(saved);
+        return mapToResponseDto(saved, currentUser);
     }
 
     // Mark claim as completed (pickup done)
@@ -226,7 +230,7 @@ public class ClaimService {
 
         log.info("Claim completed: {}", claimId);
 
-        return mapToResponseDto(saved);
+        return mapToResponseDto(saved, currentUser);
     }
 
     // Get claims for current user (NGO sees their claims, dono sees claims on their listings
@@ -241,7 +245,28 @@ public class ClaimService {
             claims = claimRepository.findByListingDonorId(currentUser.getId(), pageable);
         }
 
-        return claims.map((this::mapToResponseDto));
+        // Load this viewer's ratings for the whole page in one query instead of
+        // one exists-check per completed claim.
+        List<UUID> completedIds = claims.stream()
+                .filter(claim -> claim.getStatus() == ClaimStatus.COMPLETED)
+                .map(Claim::getId)
+                .toList();
+
+        Map<UUID, Rating> ratingsByClaimId = completedIds.isEmpty()
+                ? Map.of()
+                : ratingRepository
+                        .findByRaterIdAndClaimIdIn(currentUser.getId(), completedIds)
+                        .stream()
+                        .collect(Collectors.toMap(
+                                rating -> rating.getClaim().getId(),
+                                rating -> rating
+                        ));
+
+        return claims.map(claim -> mapToResponseDto(
+                claim,
+                currentUser,
+                ratingsByClaimId.get(claim.getId())
+        ));
     }
 
     // NGO cancels their own pending claim
@@ -278,7 +303,7 @@ public class ClaimService {
 
         log.info("Claim cancelled: {}", claimId);
 
-        return mapToResponseDto(saved);
+        return mapToResponseDto(saved, currentUser);
     }
 
     /**
@@ -304,7 +329,12 @@ public class ClaimService {
             throw new IllegalStateException("You do not have access to this claim");
         }
 
-        return mapToResponseDto(claim);
+        Rating myRating = claim.getStatus() == ClaimStatus.COMPLETED
+                ? ratingRepository.findByClaimIdAndRaterId(claim.getId(), currentUser.getId())
+                        .orElse(null)
+                : null;
+
+        return mapToResponseDto(claim, currentUser, myRating);
     }
 
     private boolean isPastExpiry(Listing listing) {
@@ -312,11 +342,39 @@ public class ClaimService {
                 && !listing.getExpiryDate().isAfter(LocalDateTime.now());
     }
 
-    private ClaimResponseDto mapToResponseDto(Claim claim) {
+    /**
+     * Map a claim for a viewer, resolving their rating lazily.
+     *
+     * Single-claim responses (create, approve, complete, detail) use this.
+     * Paginated responses pass the rating they already loaded.
+     */
+    private ClaimResponseDto mapToResponseDto(Claim claim, User viewer) {
+        Rating myRating = claim.getStatus() == ClaimStatus.COMPLETED
+                ? ratingRepository.findByClaimIdAndRaterId(claim.getId(), viewer.getId())
+                        .orElse(null)
+                : null;
+
+        return mapToResponseDto(claim, viewer, myRating);
+    }
+
+    private ClaimResponseDto mapToResponseDto(
+            Claim claim,
+            User viewer,
+            Rating myRating) {
 
         var listing = claim.getListing();
         var ngo = claim.getNgo();
         var donor = listing.getDonor();
+
+        boolean isParticipant = switch (viewer.getRole()) {
+            case DONOR -> donor.getId().equals(viewer.getId());
+            case NGO -> ngo.getId().equals(viewer.getId());
+            case ADMIN -> false;
+        };
+
+        boolean canRate = isParticipant
+                && claim.getStatus() == ClaimStatus.COMPLETED
+                && myRating == null;
 
         return ClaimResponseDto.builder()
                 // Claim
@@ -357,6 +415,11 @@ public class ClaimService {
                 .pickupWindow(listing.getPickupWindow())
                 .pickupNotes(listing.getPickupNotes())
                 .allowPartialClaims(listing.getAllowPartialClaims())
+
+                // Rating
+                .canRate(canRate)
+                .myRatingScore(myRating != null ? myRating.getScore() : null)
+                .myRatingComment(myRating != null ? myRating.getComment() : null)
 
                 .build();
     }

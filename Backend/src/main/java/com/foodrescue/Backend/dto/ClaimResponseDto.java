@@ -47,4 +47,9 @@ public class ClaimResponseDto {
     private String pickupWindow;
     private String pickupNotes;
     private Boolean allowPartialClaims;
+
+    // Rating by the authenticated viewer (donor or NGO of this claim)
+    private Boolean canRate;
+    private Integer myRatingScore;
+    private String myRatingComment;
 }
