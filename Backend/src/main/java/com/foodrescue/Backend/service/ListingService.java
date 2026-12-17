@@ -9,7 +9,10 @@ import com.foodrescue.Backend.entity.User;
 import com.foodrescue.Backend.repository.DonorRepository;
 import com.foodrescue.Backend.repository.ListingRepository;
 import com.foodrescue.Backend.entity.FoodCategory;
+import com.foodrescue.Backend.exception.PreconditionRequiredException;
+import com.foodrescue.Backend.exception.StaleWriteException;
 import com.foodrescue.Backend.service.storage.ImageObjectKeys;
+import com.foodrescue.Backend.util.Timestamps;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -72,7 +75,7 @@ public class ListingService {
                 .status(ListingStatus.AVAILABLE)
                 .build();
 
-        Listing saved = listingRepository.save(listing);
+        Listing saved = listingRepository.saveAndFlush(listing);
 
         // Attach images if provided
         listingImageService.attachImages(saved, dto.getImageObjectKeys(), dto.getImageCaptions());
@@ -157,6 +160,13 @@ public class ListingService {
             throw new IllegalStateException("You can only update your own listings");
         }
 
+        requireExpectedUpdatedAt(dto.getExpectedUpdatedAt());
+        if (!Timestamps.sameInstant(dto.getExpectedUpdatedAt(), listing.getUpdatedAt())) {
+            throw new StaleWriteException(
+                    "Listing was modified since you last synced it. Refresh and retry with the current updatedAt.",
+                    mapToResponseDto(listing, 15));
+        }
+
         requireOwnedImageKeys(dto.getImageObjectKeys(), currentUser.getId());
 
         // Update fields
@@ -171,8 +181,11 @@ public class ListingService {
         listing.setPickupWindow(dto.getPickupWindow());
         listing.setPickupNotes(dto.getPickupNotes());
         listing.setAllowPartialClaims(dto.getAllowPartialClaims());
+        // Advance the version token even when only images change or the
+        // scalar fields match, so concurrent offline edits still conflict.
+        listing.setUpdatedAt(LocalDateTime.now());
 
-        Listing saved = listingRepository.save(listing);
+        Listing saved = listingRepository.saveAndFlush(listing);
 
         // Replace images if new ones provided
         if (dto.getImageObjectKeys() != null && !dto.getImageObjectKeys().isEmpty()) {
@@ -194,7 +207,7 @@ public class ListingService {
         }
 
         listing.setStatus(newStatus);
-        Listing updated = listingRepository.save(listing);
+        Listing updated = listingRepository.saveAndFlush(listing);
 
         log.info("Listing {} status changed to {}", listingId, newStatus);
         return mapToResponseDto(updated, 15);
@@ -202,7 +215,7 @@ public class ListingService {
 
     // Delete Listing
     @Transactional
-    public void deleteListing(UUID listingId) {
+    public void deleteListing(UUID listingId, LocalDateTime expectedUpdatedAt) {
         User currentUser = currentUserService.getCurrentUser();
 
         Listing listing = listingRepository.findById(listingId)
@@ -213,11 +226,25 @@ public class ListingService {
             throw new IllegalStateException("You can only delete your own listings");
         }
 
-        // Soft delete — set status instead of removing
+        requireExpectedUpdatedAt(expectedUpdatedAt);
+        if (!Timestamps.sameInstant(expectedUpdatedAt, listing.getUpdatedAt())) {
+            throw new StaleWriteException(
+                    "Listing was modified since you last synced it. Refresh and retry with the current updatedAt.",
+                    mapToResponseDto(listing, 15));
+        }
+
+        // Soft delete - set status instead of removing
         listing.setStatus(ListingStatus.EXPIRED);
-        listingRepository.save(listing);
+        listingRepository.saveAndFlush(listing);
 
         log.info("Listing soft-deleted: {}", listingId);
+    }
+
+    private void requireExpectedUpdatedAt(LocalDateTime expectedUpdatedAt) {
+        if (expectedUpdatedAt == null) {
+            throw new PreconditionRequiredException(
+                    "expectedUpdatedAt is required so stale listing edits can be rejected");
+        }
     }
 
     private void requireOwnedImageKeys(List<String> keys, UUID userId) {
@@ -253,6 +280,7 @@ public class ListingService {
                 .pickupNotes(listing.getPickupNotes())
                 .allowPartialClaims(listing.getAllowPartialClaims())
                 .createdAt(listing.getCreatedAt())
+                .updatedAt(Timestamps.toMicros(listing.getUpdatedAt()))
                 .claimCount(listingRepository.countClaimsByListingId(listing.getId()))
                 .build();
     }

@@ -4,6 +4,7 @@ import com.foodrescue.Backend.dto.ClaimRequestDto;
 import com.foodrescue.Backend.dto.ClaimResponseDto;
 import com.foodrescue.Backend.dto.ClaimStatusUpdateDto;
 import com.foodrescue.Backend.service.ClaimService;
+import com.foodrescue.Backend.service.IdempotencyService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -34,6 +35,7 @@ import java.util.UUID;
 public class ClaimController {
 
     private final ClaimService claimService;
+    private final IdempotencyService idempotencyService;
 
     /**
      * NGO creates a claim on a listing.
@@ -44,10 +46,17 @@ public class ClaimController {
     @PostMapping
     @PreAuthorize("hasRole('NGO')")
     public ResponseEntity<ClaimResponseDto> createClaim(
+            @RequestHeader(value = IdempotencyService.HEADER, required = false) String idempotencyKey,
             @Valid @RequestBody ClaimRequestDto dto) {
 
         log.info("Creating claim for listing: {}", dto.getListingId());
-        ClaimResponseDto response = claimService.createClaim(dto);
+        ClaimResponseDto response = idempotencyService.execute(
+                idempotencyKey,
+                "POST /claims",
+                dto,
+                HttpStatus.CREATED.value(),
+                ClaimResponseDto.class,
+                () -> claimService.createClaim(dto));
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
@@ -93,11 +102,18 @@ public class ClaimController {
     @PreAuthorize("hasRole('DONOR')")
     public ResponseEntity<ClaimResponseDto> approveClaim(
             @PathVariable UUID id,
+            @RequestHeader(value = IdempotencyService.HEADER, required = false) String idempotencyKey,
             @RequestBody(required = false) ClaimStatusUpdateDto dto) {
 
         log.info("Approving claim: {}", id);
         String donorResponse = dto != null ? dto.getDonorResponse() : null;
-        ClaimResponseDto response = claimService.approveClaim(id, donorResponse);
+        ClaimResponseDto response = idempotencyService.execute(
+                idempotencyKey,
+                "PUT /claims/" + id + "/approve",
+                dto,
+                HttpStatus.OK.value(),
+                ClaimResponseDto.class,
+                () -> claimService.approveClaim(id, donorResponse));
         return ResponseEntity.ok(response);
     }
 
@@ -110,11 +126,18 @@ public class ClaimController {
     @PreAuthorize("hasRole('DONOR')")
     public ResponseEntity<ClaimResponseDto> rejectClaim(
             @PathVariable UUID id,
+            @RequestHeader(value = IdempotencyService.HEADER, required = false) String idempotencyKey,
             @RequestBody(required = false) ClaimStatusUpdateDto dto) {
 
         log.info("Rejecting claim: {}", id);
         String donorResponse = dto != null ? dto.getDonorResponse() : null;
-        ClaimResponseDto response = claimService.rejectClaim(id, donorResponse);
+        ClaimResponseDto response = idempotencyService.execute(
+                idempotencyKey,
+                "PUT /claims/" + id + "/reject",
+                dto,
+                HttpStatus.OK.value(),
+                ClaimResponseDto.class,
+                () -> claimService.rejectClaim(id, donorResponse));
         return ResponseEntity.ok(response);
     }
 
@@ -124,9 +147,17 @@ public class ClaimController {
      * Either party can call this. No @PreAuthorize because service checks roles.
      */
     @PutMapping("/{id}/complete")
-    public ResponseEntity<ClaimResponseDto> completeClaim(@PathVariable UUID id) {
+    public ResponseEntity<ClaimResponseDto> completeClaim(
+            @PathVariable UUID id,
+            @RequestHeader(value = IdempotencyService.HEADER, required = false) String idempotencyKey) {
         log.info("Completing claim: {}", id);
-        ClaimResponseDto response = claimService.completeClaim(id);
+        ClaimResponseDto response = idempotencyService.execute(
+                idempotencyKey,
+                "PUT /claims/" + id + "/complete",
+                null,
+                HttpStatus.OK.value(),
+                ClaimResponseDto.class,
+                () -> claimService.completeClaim(id));
         return ResponseEntity.ok(response);
     }
 
@@ -138,9 +169,17 @@ public class ClaimController {
      */
     @PostMapping("/{id}/cancel")
     @PreAuthorize("hasRole('NGO')")
-    public ResponseEntity<ClaimResponseDto> cancelClaim(@PathVariable UUID id) {
+    public ResponseEntity<ClaimResponseDto> cancelClaim(
+            @PathVariable UUID id,
+            @RequestHeader(value = IdempotencyService.HEADER, required = false) String idempotencyKey) {
         log.info("Cancelling claim: {}", id);
-        ClaimResponseDto response = claimService.cancelClaim(id);
+        ClaimResponseDto response = idempotencyService.execute(
+                idempotencyKey,
+                "POST /claims/" + id + "/cancel",
+                null,
+                HttpStatus.OK.value(),
+                ClaimResponseDto.class,
+                () -> claimService.cancelClaim(id));
         return ResponseEntity.ok(response);
     }
 }

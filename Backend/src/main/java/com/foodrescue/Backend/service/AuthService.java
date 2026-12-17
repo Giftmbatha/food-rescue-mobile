@@ -5,6 +5,7 @@ import com.foodrescue.Backend.entity.User;
 import com.foodrescue.Backend.exception.InvalidTokenException;
 import com.foodrescue.Backend.repository.UserRepository;
 import com.foodrescue.Backend.security.JwtService;
+import com.foodrescue.Backend.util.Timestamps;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -134,6 +135,7 @@ public class AuthService {
                 .phone(user.getPhone())
                 .isActive(user.getIsActive())
                 .createdAt(user.getCreatedAt())
+                .updatedAt(Timestamps.toMicros(user.getUpdatedAt()))
                 .build();
     }
 

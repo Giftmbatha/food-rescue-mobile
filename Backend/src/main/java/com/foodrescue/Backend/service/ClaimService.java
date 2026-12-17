@@ -7,6 +7,7 @@ import com.foodrescue.Backend.repository.ClaimRepository;
 import com.foodrescue.Backend.repository.ListingRepository;
 import com.foodrescue.Backend.repository.NgoRepository;
 import com.foodrescue.Backend.repository.RatingRepository;
+import com.foodrescue.Backend.util.Timestamps;
 import com.foodrescue.Backend.entity.*;
 import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
@@ -77,7 +78,7 @@ public class ClaimService {
                 .message(dto.getMessage())
                 .donorNotified(false)
                 .build();
-        Claim saved = claimRepository.save(claim);
+        Claim saved = claimRepository.saveAndFlush(claim);
 
         // Update listing status if not allowing partial claims
         if (!listing.getAllowPartialClaims()) {
@@ -125,7 +126,7 @@ public class ClaimService {
         }
 
         claim.approve(donorResponse);
-        Claim saved = claimRepository.save(claim);
+        Claim saved = claimRepository.saveAndFlush(claim);
 
         // Notify NGO that donor approved
         notificationService.createNotification(
@@ -171,7 +172,7 @@ public class ClaimService {
             listingRepository.save(listing);
         }
 
-        Claim saved = claimRepository.save(claim);
+        Claim saved = claimRepository.saveAndFlush(claim);
 
         notificationService.createNotification(
                 claim.getNgo().getUser(),
@@ -209,7 +210,7 @@ public class ClaimService {
         }
 
         claim.complete();
-        Claim saved = claimRepository.save(claim);
+        Claim saved = claimRepository.saveAndFlush(claim);
 
         // Update listing status
         Listing listing = claim.getListing();
@@ -288,7 +289,7 @@ public class ClaimService {
         // Delegate state transition to entity (encapsulation)
         claim.cancel();
 
-        Claim saved = claimRepository.save(claim);
+        Claim saved = claimRepository.saveAndFlush(claim);
 
         // Check if listing should revert to AVAILABLE
         Listing listing = claim.getListing();
@@ -386,6 +387,7 @@ public class ClaimService {
                 .donorResponse(claim.getDonorResponse())
                 .completedAt(claim.getCompletedAt())
                 .createdAt(claim.getCreatedAt())
+                .updatedAt(Timestamps.toMicros(claim.getUpdatedAt()))
 
                 // NGO
                 .ngoId(ngo.getId())

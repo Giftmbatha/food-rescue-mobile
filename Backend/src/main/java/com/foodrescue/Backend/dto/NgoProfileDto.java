@@ -9,6 +9,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.UUID;
 
 @Data
@@ -50,4 +51,5 @@ public class NgoProfileDto {
     private Integer totalClaims;
     private Integer totalPickupsCompleted;
     private Double totalKgReceived;
+    private LocalDateTime updatedAt;
 }

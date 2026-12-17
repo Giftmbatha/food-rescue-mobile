@@ -34,5 +34,6 @@ public class ListingResponseDto {
     private String pickupNotes;
     private Boolean allowPartialClaims;
     private LocalDateTime createdAt;
+    private LocalDateTime updatedAt;
     private Integer claimCount;
 }

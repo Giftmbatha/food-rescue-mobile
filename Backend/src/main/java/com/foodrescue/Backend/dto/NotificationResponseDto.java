@@ -22,5 +22,6 @@ public class NotificationResponseDto {
     private Boolean pushDelivered;
     private String dataPayload;
     private LocalDateTime createdAt;
+    private LocalDateTime updatedAt;
     private LocalDateTime readAt;
 }

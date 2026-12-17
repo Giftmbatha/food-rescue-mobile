@@ -5,6 +5,7 @@ import com.foodrescue.Backend.dto.DonorStatsDto;
 import com.foodrescue.Backend.entity.User;
 import com.foodrescue.Backend.service.CurrentUserService;
 import com.foodrescue.Backend.service.DonorService;
+import com.foodrescue.Backend.service.IdempotencyService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -23,6 +24,7 @@ public class DonorController {
 
     private final DonorService donorService;
     private final CurrentUserService currentUserService;
+    private final IdempotencyService idempotencyService;
 
     /**
      * Create the current donor's profile.
@@ -30,9 +32,16 @@ public class DonorController {
     @PostMapping
     @PreAuthorize("hasRole('DONOR')")
     public ResponseEntity<DonorProfileDto> createProfile(
+            @RequestHeader(value = IdempotencyService.HEADER, required = false) String idempotencyKey,
             @Valid @RequestBody DonorProfileDto dto) {
 
-        DonorProfileDto createdProfile = donorService.createProfile(dto);
+        DonorProfileDto createdProfile = idempotencyService.execute(
+                idempotencyKey,
+                "POST /donors",
+                dto,
+                HttpStatus.CREATED.value(),
+                DonorProfileDto.class,
+                () -> donorService.createProfile(dto));
 
         return ResponseEntity
                 .status(HttpStatus.CREATED)
@@ -70,10 +79,17 @@ public class DonorController {
     @PreAuthorize("hasRole('DONOR')")
     public ResponseEntity<DonorProfileDto> updateProfile(
             @PathVariable UUID id,
+            @RequestHeader(value = IdempotencyService.HEADER, required = false) String idempotencyKey,
             @Valid @RequestBody DonorProfileDto dto) {
 
         return ResponseEntity.ok(
-                donorService.updateProfile(id, dto)
+                idempotencyService.execute(
+                        idempotencyKey,
+                        "PUT /donors/" + id,
+                        dto,
+                        HttpStatus.OK.value(),
+                        DonorProfileDto.class,
+                        () -> donorService.updateProfile(id, dto))
         );
     }
 
