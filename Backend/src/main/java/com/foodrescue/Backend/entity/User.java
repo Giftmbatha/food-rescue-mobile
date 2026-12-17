@@ -43,6 +43,14 @@ public class User {
     @Builder.Default
     private Boolean isActive = true;
 
+    /**
+     * Embedded in every issued JWT as the "tv" claim. Bumping it invalidates
+     * all tokens issued before the bump (used on password reset).
+     */
+    @Column(name = "token_version", nullable = false)
+    @Builder.Default
+    private Integer tokenVersion = 0;
+
     @CreationTimestamp
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;

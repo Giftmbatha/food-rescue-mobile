@@ -27,13 +27,14 @@ public class CustomUserDetailsService implements UserDetailsService {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new UsernameNotFoundException("User not found: " + email));
 
-        return new org.springframework.security.core.userdetails.User(
+        int tokenVersion = user.getTokenVersion() == null ? 0 : user.getTokenVersion();
+
+        return new AuthPrincipal(
+                user.getId(),
                 user.getEmail(),
                 user.getPassword(),
-                user.getIsActive(),
-                true,  // accountNonExpired
-                true,  // credentialsNonExpired
-                true,  // accountNonLocked
+                Boolean.TRUE.equals(user.getIsActive()),
+                tokenVersion,
                 List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().name()))
         );
     }

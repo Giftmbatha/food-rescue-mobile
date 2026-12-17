@@ -79,11 +79,13 @@ class ApiService {
   }
 
   Future<dynamic> delete(
-    String endpoint,
-  ) {
+    String endpoint, {
+    Map<String, String>? queryParameters,
+  }) {
     return _request(
       'DELETE',
       endpoint,
+      queryParameters: queryParameters,
     );
   }
 
@@ -411,7 +413,9 @@ class ApiService {
   bool _isPublicAuthEndpoint(String endpoint) {
     return endpoint == '/auth/login' ||
         endpoint == '/auth/register' ||
-        endpoint == '/auth/refresh';
+        endpoint == '/auth/refresh' ||
+        endpoint == '/auth/password-reset/request' ||
+        endpoint == '/auth/password-reset/confirm';
   }
 
   dynamic _handleResponse(

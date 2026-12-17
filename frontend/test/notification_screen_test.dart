@@ -44,6 +44,15 @@ class _FakeNotificationRepository
   Future<void> markAllAsRead() async {
     markAllCalls++;
   }
+
+  @override
+  Future<void> registerDeviceToken({
+    required String token,
+    required String platform,
+  }) async {}
+
+  @override
+  Future<void> unregisterDeviceToken(String token) async {}
 }
 
 Widget _app(_FakeNotificationRepository repository) {

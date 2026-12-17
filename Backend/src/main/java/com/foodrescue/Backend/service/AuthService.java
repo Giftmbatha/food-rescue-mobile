@@ -71,8 +71,10 @@ public class AuthService {
         User user = userRepository.findByEmail(dto.getEmail().toLowerCase().trim())
                 .orElseThrow(() -> new BadCredentialsException("User not found"));
 
-        String accessToken = jwtService.generateAccessToken(user.getEmail(), user.getRole().name());
-        String refreshToken = jwtService.generateRefreshToken(user.getEmail());
+        int tokenVersion = tokenVersionOf(user);
+        String accessToken = jwtService.generateAccessToken(
+                user.getEmail(), user.getRole().name(), tokenVersion);
+        String refreshToken = jwtService.generateRefreshToken(user.getEmail(), tokenVersion);
 
         log.info("User logged in: {}", user.getEmail());
 
@@ -98,8 +100,15 @@ public class AuthService {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new InvalidTokenException("User not found"));
 
+        // A password reset bumps token_version; refresh tokens issued before it
+        // must stop working, otherwise the reset would not end the old session.
+        if (jwtService.extractTokenVersion(refreshToken) != tokenVersionOf(user)) {
+            throw new InvalidTokenException("Session has been revoked");
+        }
+
         // Issue new access token (refresh token remains valid until its own expiry)
-        String newAccessToken = jwtService.generateAccessToken(user.getEmail(), user.getRole().name());
+        String newAccessToken = jwtService.generateAccessToken(
+                user.getEmail(), user.getRole().name(), tokenVersionOf(user));
 
         log.info("Token refreshed for: {}", email);
 
@@ -110,6 +119,10 @@ public class AuthService {
                 .expiresIn(900L)
                 .user(mapToUserResponse(user))
                 .build();
+    }
+
+    private int tokenVersionOf(User user) {
+        return user.getTokenVersion() == null ? 0 : user.getTokenVersion();
     }
 
     private UserResponseDto mapToUserResponse(User user) {

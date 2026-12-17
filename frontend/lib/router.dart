@@ -11,6 +11,7 @@ import 'providers/registration_provider.dart';
 
 import 'screens/auth/onboarding_screen.dart';
 import 'screens/auth/login_screen.dart';
+import 'screens/auth/forgot_password_screen.dart';
 import 'screens/auth/register_screen.dart';
 import 'screens/auth/organization_setup_screen.dart';
 
@@ -88,6 +89,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       final isPublicRoute =
           location == '/onboarding' ||
               location == '/login' ||
+              location == '/forgot-password' ||
               location == '/register' ||
               location == '/organization-setup';
 
@@ -136,6 +138,13 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/login',
         builder: (_, __) => const LoginScreen(),
+      ),
+
+      GoRoute(
+        path: '/forgot-password',
+        builder: (_, state) => ForgotPasswordScreen(
+          initialEmail: state.extra is String ? state.extra as String : null,
+        ),
       ),
 
       GoRoute(

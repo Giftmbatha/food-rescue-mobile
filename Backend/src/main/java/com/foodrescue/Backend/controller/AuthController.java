@@ -3,6 +3,7 @@ package com.foodrescue.Backend.controller;
 import com.foodrescue.Backend.dto.*;
 import com.foodrescue.Backend.security.AuthRateLimiter;
 import com.foodrescue.Backend.service.AuthService;
+import com.foodrescue.Backend.service.PasswordResetService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +24,7 @@ public class AuthController {
 
     private final AuthService authService;
     private final AuthRateLimiter rateLimiter;
+    private final PasswordResetService passwordResetService;
 
     // Register a new user account.
     @PostMapping("/register")
@@ -87,6 +89,52 @@ public class AuthController {
         AuthResponseDto authResponse = authService.refresh(requestDto.getRefreshToken());
 
         return ResponseEntity.ok(ApiResponse.success(authResponse));
+    }
+
+    /**
+     * Request a 6-digit password reset code by email.
+     *
+     * Always answers 202 with the same message, whether or not the address is
+     * registered, so the endpoint cannot be used to discover accounts.
+     */
+    @PostMapping("/password-reset/request")
+    public ResponseEntity<ApiResponse<Void>> requestPasswordReset(
+            @Valid @RequestBody PasswordResetRequestDto requestDto,
+            HttpServletRequest request) {
+
+        rateLimiter.checkAllowed(
+                "password-reset-request:" + clientIp(request) + ":"
+                        + requestDto.getEmail().toLowerCase(Locale.ROOT));
+
+        passwordResetService.requestCode(requestDto.getEmail(), clientIp(request));
+
+        ApiResponse<Void> response = ApiResponse.<Void>builder()
+                .status(HttpStatus.ACCEPTED.value())
+                .statusText("success")
+                .message("If that email is registered, a reset code is on its way.")
+                .build();
+
+        return ResponseEntity.accepted().body(response);
+    }
+
+    /**
+     * Exchange a reset code for a new password.
+     *
+     * On success every existing session for the account is invalidated.
+     */
+    @PostMapping("/password-reset/confirm")
+    public ResponseEntity<Void> confirmPasswordReset(
+            @Valid @RequestBody PasswordResetConfirmDto confirmDto,
+            HttpServletRequest request) {
+
+        rateLimiter.checkAllowed(
+                "password-reset-confirm:" + clientIp(request) + ":"
+                        + confirmDto.getEmail().toLowerCase(Locale.ROOT));
+
+        passwordResetService.confirmReset(
+                confirmDto.getEmail(), confirmDto.getCode(), confirmDto.getNewPassword());
+
+        return ResponseEntity.noContent().build();
     }
 
     // Health check endpoint.

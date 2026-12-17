@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../providers/auth_provider.dart';
+import '../../widgets/auth_widgets.dart';
 import '../../widgets/brand_logo.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -23,6 +24,7 @@ class _LoginScreenState
   bool _obscurePassword = true;
   bool _submitting = false;
   String? _error;
+  String? _success;
 
   @override
   void dispose() {
@@ -43,6 +45,7 @@ class _LoginScreenState
     setState(() {
       _submitting = true;
       _error = null;
+      _success = null;
     });
 
     final success =
@@ -68,6 +71,26 @@ class _LoginScreenState
     if (mounted) {
       setState(() => _submitting = false);
     }
+  }
+
+  Future<void> _openForgotPassword() async {
+    final typedEmail = _email.text.trim();
+
+    final resetEmail = await context.push<String>(
+      '/forgot-password',
+      extra: typedEmail.isEmpty ? null : typedEmail,
+    );
+
+    if (!mounted || resetEmail == null) {
+      return;
+    }
+
+    setState(() {
+      _email.text = resetEmail;
+      _password.clear();
+      _error = null;
+      _success = 'Password reset. Sign in with your new password.';
+    });
   }
 
   void _notAvailable(String provider) {
@@ -212,17 +235,12 @@ class _LoginScreenState
                           Align(
                             alignment: Alignment.centerRight,
                             child: TextButton(
-                              onPressed: () {
-                                ScaffoldMessenger.of(context)
-                                    .showSnackBar(
-                                  const SnackBar(
-                                    content: Text(
-                                      'Password reset is not '
-                                      'available in the app yet.',
-                                    ),
-                                  ),
-                                );
-                              },
+                              key: const ValueKey(
+                                'login-forgot-password',
+                              ),
+                              onPressed: _submitting
+                                  ? null
+                                  : _openForgotPassword,
                               style: TextButton.styleFrom(
                                 padding: EdgeInsets.zero,
                                 minimumSize: const Size(0, 36),
@@ -236,6 +254,14 @@ class _LoginScreenState
                               ),
                             ),
                           ),
+                          if (_success != null) ...[
+                            const SizedBox(height: 8),
+                            AuthInfoBanner(
+                              message: _success!,
+                              icon: Icons.check_circle_outline_rounded,
+                              tone: AuthBannerTone.green,
+                            ),
+                          ],
                           if (_error != null) ...[
                             const SizedBox(height: 8),
                             _ErrorBanner(message: _error!),

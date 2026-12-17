@@ -1,7 +1,11 @@
 package com.foodrescue.Backend.controller;
 
+import com.foodrescue.Backend.dto.DeviceTokenRequestDto;
 import com.foodrescue.Backend.dto.NotificationResponseDto;
+import com.foodrescue.Backend.service.CurrentUserService;
+import com.foodrescue.Backend.service.DeviceTokenService;
 import com.foodrescue.Backend.service.NotificationService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -27,6 +31,31 @@ import java.util.UUID;
 public class NotificationController {
 
     private final NotificationService notificationService;
+    private final DeviceTokenService deviceTokenService;
+    private final CurrentUserService currentUserService;
+
+    /**
+     * Register (or refresh) the FCM token of the current device.
+     * Called after sign-in and whenever FCM rotates the token.
+     */
+    @PostMapping("/devices")
+    public ResponseEntity<Void> registerDevice(
+            @Valid @RequestBody DeviceTokenRequestDto requestDto) {
+
+        UUID userId = currentUserService.getCurrentUser().getId();
+        deviceTokenService.register(userId, requestDto.getToken(), requestDto.getPlatform());
+        return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * Unregister the current device's FCM token, e.g. on logout.
+     */
+    @DeleteMapping("/devices")
+    public ResponseEntity<Void> unregisterDevice(@RequestParam("token") String token) {
+        UUID userId = currentUserService.getCurrentUser().getId();
+        deviceTokenService.unregister(userId, token);
+        return ResponseEntity.noContent().build();
+    }
 
     /**
      * Get paginated notification history.

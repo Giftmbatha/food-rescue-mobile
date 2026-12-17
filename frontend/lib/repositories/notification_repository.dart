@@ -62,6 +62,30 @@ class NotificationRepository {
     );
   }
 
+  /// Register (or refresh) this device's FCM token for the signed-in user.
+  Future<void> registerDeviceToken({
+    required String token,
+    required String platform,
+  }) async {
+    await _api.post(
+      '/notifications/devices',
+      body: {
+        'token': token,
+        'platform': platform,
+      },
+    );
+  }
+
+  /// Remove this device's FCM token, e.g. on logout.
+  Future<void> unregisterDeviceToken(
+    String token,
+  ) async {
+    await _api.delete(
+      '/notifications/devices',
+      queryParameters: {'token': token},
+    );
+  }
+
   /// The API may wrap responses in `{ "data": ... }`.
   dynamic _unwrap(dynamic response) {
     dynamic data = response;
