@@ -1,11 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/theme/app_theme.dart';
 import 'providers/auth_provider.dart';
+import 'providers/push_notification_provider.dart';
 import 'router.dart';
 import 'screens/splash/splash_screen.dart';
+import 'services/push_notification_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -14,6 +18,10 @@ Future<void> main() async {
   await SystemChrome.setPreferredOrientations([
     DeviceOrientation.portraitUp,
   ]);
+
+  // Firebase push setup is Android-only for now; failures are logged and the
+  // app still starts without push.
+  await PushNotificationService.initializeFirebase();
 
   runApp(
     const ProviderScope(
@@ -35,6 +43,27 @@ class _FoodRescueAppState extends ConsumerState<FoodRescueApp>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+
+    // If auth is already resolved when this widget mounts, sync push state.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _syncPushForAuth(ref.read(authProvider));
+      }
+    });
+  }
+
+  void _syncPushForAuth(AsyncValue<AuthState> authAsync) {
+    final auth = authAsync.value;
+    if (auth == null) {
+      return;
+    }
+
+    final push = ref.read(pushNotificationServiceProvider);
+    if (auth.isAuthenticated && auth.user != null) {
+      unawaited(push.onSignedIn(role: auth.user!.role));
+    } else if (auth.status == AuthStatus.unauthenticated) {
+      push.onSignedOut();
+    }
   }
 
   @override
@@ -59,6 +88,12 @@ class _FoodRescueAppState extends ConsumerState<FoodRescueApp>
   @override
   Widget build(BuildContext context) {
     final router = ref.watch(routerProvider);
+    ref.read(pushNotificationServiceProvider).attachRouter(router);
+
+    ref.listen<AsyncValue<AuthState>>(
+      authProvider,
+      (_, next) => _syncPushForAuth(next),
+    );
 
     return MaterialApp.router(
       title: 'Food Rescue',

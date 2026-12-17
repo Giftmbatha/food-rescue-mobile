@@ -320,14 +320,6 @@ class ProfileScreen extends ConsumerWidget {
                     color: AppColors.muted,
                   ),
                 ),
-                const SizedBox(height: 8),
-                NgoPill(
-                  label:
-                      '${(profile.ratingAvg ?? 0).toStringAsFixed(1)} rating',
-                  icon: Icons.star_rounded,
-                  background: AppColors.warningSoft,
-                  foreground: AppColors.amber,
-                ),
               ],
             ),
           ),

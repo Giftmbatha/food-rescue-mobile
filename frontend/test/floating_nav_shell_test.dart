@@ -21,6 +21,15 @@ class _EmptyNotificationRepository implements NotificationRepository {
 
   @override
   Future<void> markAllAsRead() async {}
+
+  @override
+  Future<void> registerDeviceToken({
+    required String token,
+    required String platform,
+  }) async {}
+
+  @override
+  Future<void> unregisterDeviceToken(String token) async {}
 }
 
 GoRouter _router() {

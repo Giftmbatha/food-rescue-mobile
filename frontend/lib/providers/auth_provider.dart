@@ -8,6 +8,7 @@ import '../models/user_model.dart';
 import '../repositories/auth_repository.dart';
 import '../repositories/profile_repository.dart';
 import '../services/api_service.dart';
+import 'push_notification_provider.dart';
 
 part 'auth_provider.g.dart';
 
@@ -314,9 +315,19 @@ class Auth extends _$Auth {
   }
 
   Future<void> logout() async {
+    // Unregister this device BEFORE clearing the tokens so the request can
+    // still authenticate. Best-effort: logout must succeed regardless.
+    final push = ref.read(pushNotificationServiceProvider);
+    try {
+      await push.onSigningOut();
+    } catch (_) {
+      // Ignore push cleanup failures.
+    }
+
     try {
       await _authRepository.logout();
     } finally {
+      push.onSignedOut();
       // Local logout must always succeed, even if the repository throws,
       // so the router can send the user back to the login screen.
       state = const AsyncData(
