@@ -13,7 +13,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
  * Handles notification events after the creating transaction commits.
  *
  * Runs asynchronously so push delivery never blocks or fails the API request.
- * Push delivery itself is still a stub until the FCM milestone.
+ * Push delivery goes through {@link PushNotificationService} (FCM HTTP v1).
  */
 @Component
 @RequiredArgsConstructor

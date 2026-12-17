@@ -44,6 +44,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
                 UserDetails userDetails = userDetailsService.loadUserByUsername(email);
 
+                // Reject tokens minted before the last password reset.
+                if (userDetails instanceof AuthPrincipal principal
+                        && !principal.hasTokenVersion(jwtService.extractTokenVersion(jwt))) {
+                    log.warn("Access token rejected for {}: revoked by a credential change", email);
+                    filterChain.doFilter(request, response);
+                    return;
+                }
+
                 UsernamePasswordAuthenticationToken authToken =
                         new UsernamePasswordAuthenticationToken(
                                 userDetails,

@@ -17,3 +17,7 @@ databaseChangeLog:
       file: db/changes/007-create-ratings.yaml
   - include:
       file: db/changes/008-rating-constraints.yaml
+  - include:
+      file: db/changes/009-password-reset.yaml
+  - include:
+      file: db/changes/010-device-tokens.yaml

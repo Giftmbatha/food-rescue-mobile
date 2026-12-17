@@ -1,38 +1,71 @@
 package com.foodrescue.Backend.service;
 
+import com.foodrescue.Backend.entity.DeviceToken;
 import com.foodrescue.Backend.event.NotificationEvent;
+import com.foodrescue.Backend.repository.DeviceTokenRepository;
+import com.foodrescue.Backend.service.push.PushSendResult;
+import com.foodrescue.Backend.service.push.PushSender;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
+
 /**
- * Service for sending push notifications via Expo.
+ * Sends push notifications to every active device registered by the recipient.
  *
- * Stub implementation — full Expo SDK integration coming in mobile integration phase.
- *
- * Expo Push requires:
- * 1. Storing Expo push tokens per user (ExpoPushToken entity)
- * 2. Batch sending via Expo Push API (https://exp.host/--/api/v2/push/send)
- * 3. Handling receipts and errors
+ * Tokens FCM reports as unregistered or malformed are deactivated so they are
+ * never targeted again. Delivery failures are logged and reported through the
+ * boolean return value; they never propagate to the caller.
  */
 @Service
+@RequiredArgsConstructor
 @Slf4j
 public class PushNotificationService {
 
+    private final DeviceTokenRepository deviceTokenRepository;
+    private final PushSender pushSender;
+
     /**
-     * Send push notification to user's devices.
+     * Send a push notification to all active devices of the recipient.
      *
-     * return true if all devices received, false if any failed
+     * @return true when the notification was delivered to every targeted device
      */
     public boolean sendPushNotification(NotificationEvent event) {
-        log.info("[STUB] Would send push notification to user {}: {} - {}",
-                event.getRecipientUserId(), event.getTitle(), event.getBody());
+        if (!pushSender.isEnabled()) {
+            log.debug("Push disabled; skipping event {}", event.getEventType());
+            return false;
+        }
 
-        // TODO: Implement actual Expo push:
-        // 1. Find user's Expo push tokens from database
-        // 2. Call Expo Push API with batch
-        // 3. Handle ticket receipts
-        // 4. Remove invalid tokens
+        List<DeviceToken> devices =
+                deviceTokenRepository.findByUserIdAndIsActiveTrue(event.getRecipientUserId());
 
-        return true; // Stub: assume success
+        if (devices.isEmpty()) {
+            log.info("No active devices for user {}; skipping push for {}",
+                    event.getRecipientUserId(), event.getEventType());
+            return false;
+        }
+
+        List<String> tokens = devices.stream()
+                .map(DeviceToken::getToken)
+                .toList();
+
+        PushSendResult result = pushSender.send(tokens, event);
+
+        for (String invalidToken : result.invalidTokens()) {
+            deviceTokenRepository.findByToken(invalidToken).ifPresent(device -> {
+                device.setIsActive(false);
+                deviceTokenRepository.save(device);
+            });
+        }
+
+        log.info("Push {} for user {}: {} delivered, {} failed, {} invalid token(s) deactivated",
+                event.getEventType(),
+                event.getRecipientUserId(),
+                result.successCount(),
+                result.failureCount(),
+                result.invalidTokens().size());
+
+        return result.failureCount() == 0 && result.successCount() > 0;
     }
 }

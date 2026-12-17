@@ -28,7 +28,7 @@ class JwtServiceTest {
 
     @Test
     void accessTokenIsAcceptedOnlyAsAnAccessToken() {
-        String token = jwtService.generateAccessToken("donor@example.com", "DONOR");
+        String token = jwtService.generateAccessToken("donor@example.com", "DONOR", 0);
 
         assertThat(jwtService.isTokenValid(token, JwtService.TOKEN_TYPE_ACCESS)).isTrue();
         assertThat(jwtService.isTokenValid(token, JwtService.TOKEN_TYPE_REFRESH)).isFalse();
@@ -36,7 +36,7 @@ class JwtServiceTest {
 
     @Test
     void refreshTokenIsAcceptedOnlyAsARefreshToken() {
-        String token = jwtService.generateRefreshToken("donor@example.com");
+        String token = jwtService.generateRefreshToken("donor@example.com", 0);
 
         assertThat(jwtService.isTokenValid(token, JwtService.TOKEN_TYPE_REFRESH)).isTrue();
         assertThat(jwtService.isTokenValid(token, JwtService.TOKEN_TYPE_ACCESS)).isFalse();
@@ -60,7 +60,7 @@ class JwtServiceTest {
     @Test
     void expiredAccessTokenIsRejected() throws InterruptedException {
         JwtService shortLived = new JwtService(SECRET, 1L, REFRESH_MS);
-        String token = shortLived.generateAccessToken("donor@example.com", "DONOR");
+        String token = shortLived.generateAccessToken("donor@example.com", "DONOR", 0);
 
         Thread.sleep(1_100);
 
@@ -73,8 +73,33 @@ class JwtServiceTest {
                 "another-secret-key-at-least-32-bytes!!".getBytes()
         );
         JwtService other = new JwtService(otherSecret, ACCESS_MS, REFRESH_MS);
-        String token = other.generateAccessToken("donor@example.com", "DONOR");
+        String token = other.generateAccessToken("donor@example.com", "DONOR", 0);
 
         assertThat(jwtService.isTokenValid(token, JwtService.TOKEN_TYPE_ACCESS)).isFalse();
+    }
+
+    @Test
+    void tokenCarriesItsTokenVersion() {
+        String access = jwtService.generateAccessToken("donor@example.com", "DONOR", 3);
+        String refresh = jwtService.generateRefreshToken("donor@example.com", 3);
+
+        assertThat(jwtService.extractTokenVersion(access)).isEqualTo(3);
+        assertThat(jwtService.extractTokenVersion(refresh)).isEqualTo(3);
+    }
+
+    @Test
+    void tokenWithoutVersionClaimIsTreatedAsVersionZero() {
+        SecretKey key = Keys.hmacShaKeyFor(Base64.getDecoder().decode(SECRET));
+        String preVersioning = Jwts.builder()
+                .subject("donor@example.com")
+                .issuedAt(new Date())
+                .expiration(new Date(System.currentTimeMillis() + 60_000))
+                .claim("type", JwtService.TOKEN_TYPE_ACCESS)
+                .claim("role", "DONOR")
+                .signWith(key, Jwts.SIG.HS256)
+                .compact();
+
+        assertThat(jwtService.isTokenValid(preVersioning, JwtService.TOKEN_TYPE_ACCESS)).isTrue();
+        assertThat(jwtService.extractTokenVersion(preVersioning)).isZero();
     }
 }

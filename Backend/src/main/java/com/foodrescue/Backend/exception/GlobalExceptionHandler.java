@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
@@ -62,6 +63,25 @@ public class GlobalExceptionHandler {
         return ResponseEntity
                 .status(HttpStatus.BAD_REQUEST)
                 .body(ApiResponse.error(400, "Invalid request data", errorDetails));
+    }
+
+    /**
+     * Handle malformed JSON or an unknown enum value in a request body.
+     */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiResponse<Void>> handleUnreadableBody(
+            HttpMessageNotReadableException ex) {
+
+        log.warn("Unreadable request body: {}", ex.getMostSpecificCause().getMessage());
+
+        ApiResponse.ErrorDetails errorDetails = ApiResponse.ErrorDetails.builder()
+                .code("INVALID_REQUEST")
+                .description("Request body is missing or malformed")
+                .build();
+
+        return ResponseEntity
+                .status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.error(400, "Request body is missing or malformed", errorDetails));
     }
 
     /**
@@ -186,6 +206,25 @@ public class GlobalExceptionHandler {
         return ResponseEntity
                 .status(HttpStatus.TOO_MANY_REQUESTS)
                 .body(ApiResponse.error(429, ex.getMessage(), errorDetails));
+    }
+
+    /**
+     * Handle wrong, expired, used, or locked-out password reset codes.
+     */
+    @ExceptionHandler(InvalidResetCodeException.class)
+    public ResponseEntity<ApiResponse<Void>> handleInvalidResetCode(
+            InvalidResetCodeException ex) {
+
+        log.warn("Password reset code rejected");
+
+        ApiResponse.ErrorDetails errorDetails = ApiResponse.ErrorDetails.builder()
+                .code("INVALID_RESET_CODE")
+                .description(ex.getMessage())
+                .build();
+
+        return ResponseEntity
+                .status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.error(400, ex.getMessage(), errorDetails));
     }
 
     /**

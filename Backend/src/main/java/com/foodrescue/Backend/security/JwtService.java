@@ -33,6 +33,13 @@ public class JwtService {
 
     private static final String TOKEN_TYPE_CLAIM = "type";
 
+    /**
+     * Matches User.tokenVersion. Tokens minted before this claim existed carry
+     * no value and are treated as version 0, so deploying this change does not
+     * sign anyone out.
+     */
+    private static final String TOKEN_VERSION_CLAIM = "tv";
+
     private final SecretKey secretKey;
     private final long accessTokenExpiration;
     private final long refreshTokenExpiration;
@@ -59,8 +66,8 @@ public class JwtService {
      *
      * Short-lived (15 min) — used for API requests.
      */
-    public String generateAccessToken(String email, String role) {
-        return buildToken(email, role, TOKEN_TYPE_ACCESS, accessTokenExpiration);
+    public String generateAccessToken(String email, String role, int tokenVersion) {
+        return buildToken(email, role, TOKEN_TYPE_ACCESS, tokenVersion, accessTokenExpiration);
     }
 
     /**
@@ -69,14 +76,15 @@ public class JwtService {
      * Long-lived (7 days) — used to get new access tokens.
      * Can only be exchanged at /auth/refresh, never used as an access credential.
      */
-    public String generateRefreshToken(String email) {
-        return buildToken(email, null, TOKEN_TYPE_REFRESH, refreshTokenExpiration);
+    public String generateRefreshToken(String email, int tokenVersion) {
+        return buildToken(email, null, TOKEN_TYPE_REFRESH, tokenVersion, refreshTokenExpiration);
     }
 
     /**
      * Core token builder.
      */
-    private String buildToken(String email, String role, String tokenType, long expirationMs) {
+    private String buildToken(String email, String role, String tokenType,
+                              int tokenVersion, long expirationMs) {
         Date now = new Date();
         Date expiry = new Date(now.getTime() + expirationMs);
 
@@ -85,6 +93,7 @@ public class JwtService {
                 .issuedAt(now)
                 .expiration(expiry)
                 .claim(TOKEN_TYPE_CLAIM, tokenType)
+                .claim(TOKEN_VERSION_CLAIM, tokenVersion)
                 .signWith(secretKey, Jwts.SIG.HS256);
 
         if (role != null) {
@@ -108,6 +117,16 @@ public class JwtService {
      */
     public String extractRole(String token) {
         return parseClaims(token).get("role", String.class);
+    }
+
+    /**
+     * Extract the user's token version. Missing claim (legacy token) = 0.
+     *
+     * @throws JwtException if token is invalid or expired
+     */
+    public int extractTokenVersion(String token) {
+        Integer version = parseClaims(token).get(TOKEN_VERSION_CLAIM, Integer.class);
+        return version == null ? 0 : version;
     }
 
     /**
