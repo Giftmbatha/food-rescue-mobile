@@ -2,16 +2,17 @@ package com.foodrescue.Backend.service;
 
 import com.foodrescue.Backend.entity.PasswordResetCode;
 import com.foodrescue.Backend.entity.User;
+import com.foodrescue.Backend.event.PasswordResetCodeIssuedEvent;
 import com.foodrescue.Backend.exception.InvalidResetCodeException;
 import com.foodrescue.Backend.repository.PasswordResetCodeRepository;
 import com.foodrescue.Backend.repository.UserRepository;
-import com.foodrescue.Backend.service.email.EmailSender;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
@@ -25,12 +26,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -50,7 +45,7 @@ class PasswordResetServiceTest {
     private PasswordResetCodeRepository resetCodeRepository;
 
     @Mock
-    private EmailSender emailSender;
+    private ApplicationEventPublisher eventPublisher;
 
     private PasswordEncoder passwordEncoder;
     private PasswordResetService service;
@@ -63,7 +58,7 @@ class PasswordResetServiceTest {
                 userRepository,
                 resetCodeRepository,
                 passwordEncoder,
-                emailSender,
+                eventPublisher,
                 TTL_MINUTES,
                 MAX_ATTEMPTS
         );
@@ -78,7 +73,7 @@ class PasswordResetServiceTest {
         assertThatCode(() -> service.requestCode("nobody@example.com", "10.0.0.1"))
                 .doesNotThrowAnyException();
 
-        verifyNoInteractions(resetCodeRepository, emailSender);
+        verifyNoInteractions(resetCodeRepository, eventPublisher);
     }
 
     @Test
@@ -88,11 +83,11 @@ class PasswordResetServiceTest {
 
         service.requestCode(EMAIL, "10.0.0.1");
 
-        verifyNoInteractions(resetCodeRepository, emailSender);
+        verifyNoInteractions(resetCodeRepository, eventPublisher);
     }
 
     @Test
-    void requestStoresOnlyAHashAndEmailsTheCode() {
+    void requestStoresOnlyAHashAndPublishesEmailEvent() {
         User user = user(0, true);
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
         when(resetCodeRepository.findByUserIdAndConsumedAtIsNull(user.getId())).thenReturn(List.of());
@@ -105,11 +100,16 @@ class PasswordResetServiceTest {
         verify(resetCodeRepository).save(savedCaptor.capture());
         PasswordResetCode saved = savedCaptor.getValue();
 
-        ArgumentCaptor<String> codeCaptor = ArgumentCaptor.forClass(String.class);
-        verify(emailSender).sendPasswordResetCode(
-                eq(EMAIL), eq("Donor"), codeCaptor.capture(), eq(TTL_MINUTES));
-        String emailedCode = codeCaptor.getValue();
+        ArgumentCaptor<PasswordResetCodeIssuedEvent> eventCaptor =
+                ArgumentCaptor.forClass(PasswordResetCodeIssuedEvent.class);
+        verify(eventPublisher).publishEvent(eventCaptor.capture());
+        PasswordResetCodeIssuedEvent event = eventCaptor.getValue();
+        String emailedCode = event.code();
 
+        assertThat(event.userId()).isEqualTo(user.getId());
+        assertThat(event.email()).isEqualTo(EMAIL);
+        assertThat(event.recipientName()).isEqualTo("Donor");
+        assertThat(event.expiresInMinutes()).isEqualTo(TTL_MINUTES);
         assertThat(emailedCode).matches("\\d{6}");
         assertThat(saved.getCodeHash()).isNotEqualTo(emailedCode);
         assertThat(passwordEncoder.matches(emailedCode, saved.getCodeHash())).isTrue();
@@ -133,20 +133,6 @@ class PasswordResetServiceTest {
 
         assertThat(earlier.getConsumedAt()).isNotNull();
         verify(resetCodeRepository).saveAll(List.of(earlier));
-    }
-
-    @Test
-    void requestStillSucceedsWhenEmailDeliveryFails() {
-        User user = user(0, true);
-        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
-        when(resetCodeRepository.findByUserIdAndConsumedAtIsNull(user.getId())).thenReturn(List.of());
-        when(resetCodeRepository.save(any(PasswordResetCode.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
-        doThrow(new RuntimeException("Resend unavailable"))
-                .when(emailSender).sendPasswordResetCode(anyString(), anyString(), anyString(), anyInt());
-
-        assertThatCode(() -> service.requestCode(EMAIL, "10.0.0.1"))
-                .doesNotThrowAnyException();
     }
 
     // ---------- confirmReset ----------

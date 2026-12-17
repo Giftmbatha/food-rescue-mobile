@@ -102,9 +102,11 @@ public class AuthController {
             @Valid @RequestBody PasswordResetRequestDto requestDto,
             HttpServletRequest request) {
 
+        String normalizedEmail = requestDto.getEmail().toLowerCase(Locale.ROOT);
         rateLimiter.checkAllowed(
-                "password-reset-request:" + clientIp(request) + ":"
-                        + requestDto.getEmail().toLowerCase(Locale.ROOT));
+                "password-reset-request:" + clientIp(request) + ":" + normalizedEmail);
+        // Per-account cap across IPs, on top of the per-IP+email limit above.
+        rateLimiter.checkAllowed("password-reset-account:" + normalizedEmail);
 
         passwordResetService.requestCode(requestDto.getEmail(), clientIp(request));
 

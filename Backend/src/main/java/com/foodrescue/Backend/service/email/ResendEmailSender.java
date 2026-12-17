@@ -2,8 +2,10 @@ package com.foodrescue.Backend.service.email;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
@@ -18,14 +20,20 @@ import java.util.Map;
 public class ResendEmailSender implements EmailSender {
 
     private static final String SUBJECT = "Your Food Rescue password reset code";
+    private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
+    private static final Duration READ_TIMEOUT = Duration.ofSeconds(10);
 
     private final RestClient client;
     private final String fromAddress;
 
     public ResendEmailSender(String apiKey, String fromAddress, String baseUrl) {
         this.fromAddress = fromAddress;
+        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
+        requestFactory.setConnectTimeout(CONNECT_TIMEOUT);
+        requestFactory.setReadTimeout(READ_TIMEOUT);
         this.client = RestClient.builder()
                 .baseUrl(baseUrl)
+                .requestFactory(requestFactory)
                 .defaultHeader("Authorization", "Bearer " + apiKey)
                 .build();
     }

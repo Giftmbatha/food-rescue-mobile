@@ -2,12 +2,13 @@ package com.foodrescue.Backend.service;
 
 import com.foodrescue.Backend.entity.PasswordResetCode;
 import com.foodrescue.Backend.entity.User;
+import com.foodrescue.Backend.event.PasswordResetCodeIssuedEvent;
 import com.foodrescue.Backend.exception.InvalidResetCodeException;
 import com.foodrescue.Backend.repository.PasswordResetCodeRepository;
 import com.foodrescue.Backend.repository.UserRepository;
-import com.foodrescue.Backend.service.email.EmailSender;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,7 +41,7 @@ public class PasswordResetService {
     private final UserRepository userRepository;
     private final PasswordResetCodeRepository resetCodeRepository;
     private final PasswordEncoder passwordEncoder;
-    private final EmailSender emailSender;
+    private final ApplicationEventPublisher eventPublisher;
     private final int codeTtlMinutes;
     private final int maxAttempts;
     private final SecureRandom secureRandom = new SecureRandom();
@@ -49,13 +50,13 @@ public class PasswordResetService {
             UserRepository userRepository,
             PasswordResetCodeRepository resetCodeRepository,
             PasswordEncoder passwordEncoder,
-            EmailSender emailSender,
+            ApplicationEventPublisher eventPublisher,
             @Value("${app.password-reset.code-ttl-minutes:15}") int codeTtlMinutes,
             @Value("${app.password-reset.max-attempts:5}") int maxAttempts) {
         this.userRepository = userRepository;
         this.resetCodeRepository = resetCodeRepository;
         this.passwordEncoder = passwordEncoder;
-        this.emailSender = emailSender;
+        this.eventPublisher = eventPublisher;
         this.codeTtlMinutes = codeTtlMinutes;
         this.maxAttempts = maxAttempts;
     }
@@ -88,14 +89,11 @@ public class PasswordResetService {
                 .build();
         resetCodeRepository.save(resetCode);
 
-        try {
-            emailSender.sendPasswordResetCode(user.getEmail(), user.getFullName(), code, codeTtlMinutes);
-        } catch (RuntimeException e) {
-            // Do not rethrow: the endpoint must answer exactly as it does for
-            // an unknown email or a successful send, or it becomes an oracle
-            // for which addresses are registered.
-            log.error("Failed to send password reset email for user {}", user.getId(), e);
-        }
+        // The email is sent asynchronously after the transaction commits so a
+        // slow or failing provider cannot hold the DB connection or make the
+        // response measurably slower for registered addresses.
+        eventPublisher.publishEvent(new PasswordResetCodeIssuedEvent(
+                user.getId(), user.getEmail(), user.getFullName(), code, codeTtlMinutes));
 
         log.info("Password reset code issued for user {}", user.getId());
     }

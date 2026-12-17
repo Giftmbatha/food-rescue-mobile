@@ -19,10 +19,11 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * REST endpoints for in-app notifications.
+ * REST endpoints for the in-app notification centre and FCM device tokens.
  *
- * Push notifications are handled asynchronously via Spring events.
- * This controller only serves the in-app notification center.
+ * Push delivery itself is triggered asynchronously via Spring events when
+ * notifications are created; this controller only handles the in-app feed and
+ * device-token registration.
  */
 @RestController
 @RequestMapping("/api/v1/notifications")
