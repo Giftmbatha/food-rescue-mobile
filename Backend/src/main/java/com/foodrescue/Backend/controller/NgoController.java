@@ -5,6 +5,7 @@ import com.foodrescue.Backend.dto.NgoProfileDto;
 import com.foodrescue.Backend.dto.NgoStatsDto;
 import com.foodrescue.Backend.entity.User;
 import com.foodrescue.Backend.service.CurrentUserService;
+import com.foodrescue.Backend.service.IdempotencyService;
 import com.foodrescue.Backend.service.NgoService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +25,7 @@ public class NgoController {
 
     private final NgoService ngoService;
     private final CurrentUserService currentUserService;
+    private final IdempotencyService idempotencyService;
 
 
     /**
@@ -32,9 +34,16 @@ public class NgoController {
     @PostMapping
     @PreAuthorize("hasRole('NGO')")
     public ResponseEntity<NgoProfileDto> createProfile(
+            @RequestHeader(value = IdempotencyService.HEADER, required = false) String idempotencyKey,
             @Valid @RequestBody NgoProfileDto dto) {
 
-        NgoProfileDto createdProfile = ngoService.createProfile(dto);
+        NgoProfileDto createdProfile = idempotencyService.execute(
+                idempotencyKey,
+                "POST /ngos",
+                dto,
+                HttpStatus.CREATED.value(),
+                NgoProfileDto.class,
+                () -> ngoService.createProfile(dto));
 
         return ResponseEntity
                 .status(HttpStatus.CREATED)
@@ -59,8 +68,15 @@ public class NgoController {
     @PreAuthorize("hasRole('NGO')")
     public ResponseEntity<NgoProfileDto> updateProfile(
             @PathVariable UUID id,
+            @RequestHeader(value = IdempotencyService.HEADER, required = false) String idempotencyKey,
             @Valid @RequestBody NgoProfileDto dto) {
-        return ResponseEntity.ok(ngoService.updateProfile(id, dto));
+        return ResponseEntity.ok(idempotencyService.execute(
+                idempotencyKey,
+                "PUT /ngos/" + id,
+                dto,
+                HttpStatus.OK.value(),
+                NgoProfileDto.class,
+                () -> ngoService.updateProfile(id, dto)));
     }
 
     @GetMapping("/{id}/stats")

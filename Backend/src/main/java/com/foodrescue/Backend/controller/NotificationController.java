@@ -4,6 +4,7 @@ import com.foodrescue.Backend.dto.DeviceTokenRequestDto;
 import com.foodrescue.Backend.dto.NotificationResponseDto;
 import com.foodrescue.Backend.service.CurrentUserService;
 import com.foodrescue.Backend.service.DeviceTokenService;
+import com.foodrescue.Backend.service.IdempotencyService;
 import com.foodrescue.Backend.service.NotificationService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -12,6 +13,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -34,6 +36,7 @@ public class NotificationController {
     private final NotificationService notificationService;
     private final DeviceTokenService deviceTokenService;
     private final CurrentUserService currentUserService;
+    private final IdempotencyService idempotencyService;
 
     /**
      * Register (or refresh) the FCM token of the current device.
@@ -80,16 +83,31 @@ public class NotificationController {
 
     // Mark single notification as read.
     @PutMapping("/{id}/read")
-    public ResponseEntity<NotificationResponseDto> markAsRead(@PathVariable UUID id) {
+    public ResponseEntity<NotificationResponseDto> markAsRead(
+            @PathVariable UUID id,
+            @RequestHeader(value = IdempotencyService.HEADER, required = false) String idempotencyKey) {
         log.info("Marking notification as read: {}", id);
-        return ResponseEntity.ok(notificationService.markAsRead(id));
+        NotificationResponseDto response = idempotencyService.execute(
+                idempotencyKey,
+                "PUT /notifications/" + id + "/read",
+                null,
+                HttpStatus.OK.value(),
+                NotificationResponseDto.class,
+                () -> notificationService.markAsRead(id));
+        return ResponseEntity.ok(response);
     }
 
     // Mark all notifications as read.
     @PutMapping("/read-all")
-    public ResponseEntity<Void> markAllAsRead() {
+    public ResponseEntity<Void> markAllAsRead(
+            @RequestHeader(value = IdempotencyService.HEADER, required = false) String idempotencyKey) {
         log.info("Marking all notifications as read");
-        notificationService.markAllAsRead();
+        idempotencyService.executeVoid(
+                idempotencyKey,
+                "PUT /notifications/read-all",
+                null,
+                HttpStatus.NO_CONTENT.value(),
+                notificationService::markAllAsRead);
         return ResponseEntity.noContent().build();
     }
 }

@@ -5,6 +5,7 @@ import com.foodrescue.Backend.entity.User;
 import com.foodrescue.Backend.exception.GlobalExceptionHandler;
 import com.foodrescue.Backend.service.CurrentUserService;
 import com.foodrescue.Backend.service.DeviceTokenService;
+import com.foodrescue.Backend.service.IdempotencyService;
 import com.foodrescue.Backend.service.NotificationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -35,6 +36,9 @@ class NotificationDeviceControllerTest {
     @Mock
     private CurrentUserService currentUserService;
 
+    @Mock
+    private IdempotencyService idempotencyService;
+
     private MockMvc mockMvc;
     private UUID userId;
 
@@ -42,7 +46,7 @@ class NotificationDeviceControllerTest {
     void setUp() {
         mockMvc = MockMvcBuilders
                 .standaloneSetup(new NotificationController(
-                        notificationService, deviceTokenService, currentUserService))
+                        notificationService, deviceTokenService, currentUserService, idempotencyService))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
         userId = UUID.randomUUID();

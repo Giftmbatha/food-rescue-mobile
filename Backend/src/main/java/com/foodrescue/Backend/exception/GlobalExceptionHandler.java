@@ -228,6 +228,87 @@ public class GlobalExceptionHandler {
     }
 
     /**
+     * A conditional listing write used a stale {@code updatedAt}. Return 409
+     * with the current entity in {@code data} so the client can refresh/merge.
+     */
+    @ExceptionHandler(StaleWriteException.class)
+    public ResponseEntity<ApiResponse<Object>> handleStaleWrite(StaleWriteException ex) {
+        log.warn("Stale write rejected: {}", ex.getMessage());
+
+        ApiResponse.ErrorDetails errorDetails = ApiResponse.ErrorDetails.builder()
+                .code("STALE_WRITE")
+                .description(ex.getMessage())
+                .build();
+
+        ApiResponse<Object> body = ApiResponse.builder()
+                .status(409)
+                .statusText("error")
+                .message(ex.getMessage())
+                .data(ex.getCurrentEntity())
+                .error(errorDetails)
+                .build();
+
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
+    }
+
+    /**
+     * A concurrency-controlled write omitted {@code expectedUpdatedAt}.
+     */
+    @ExceptionHandler(PreconditionRequiredException.class)
+    public ResponseEntity<ApiResponse<Void>> handlePreconditionRequired(
+            PreconditionRequiredException ex) {
+
+        log.warn("Missing write precondition: {}", ex.getMessage());
+
+        ApiResponse.ErrorDetails errorDetails = ApiResponse.ErrorDetails.builder()
+                .code("PRECONDITION_REQUIRED")
+                .description(ex.getMessage())
+                .build();
+
+        return ResponseEntity
+                .status(HttpStatus.PRECONDITION_REQUIRED)
+                .body(ApiResponse.error(428, ex.getMessage(), errorDetails));
+    }
+
+    /**
+     * An idempotency key was reused for a different operation or payload.
+     */
+    @ExceptionHandler(IdempotencyKeyReusedException.class)
+    public ResponseEntity<ApiResponse<Void>> handleIdempotencyKeyReused(
+            IdempotencyKeyReusedException ex) {
+
+        log.warn("Idempotency key reused: {}", ex.getMessage());
+
+        ApiResponse.ErrorDetails errorDetails = ApiResponse.ErrorDetails.builder()
+                .code("IDEMPOTENCY_KEY_REUSED")
+                .description(ex.getMessage())
+                .build();
+
+        return ResponseEntity
+                .status(HttpStatus.CONFLICT)
+                .body(ApiResponse.error(409, ex.getMessage(), errorDetails));
+    }
+
+    /**
+     * Malformed idempotency key header (for example, too long).
+     */
+    @ExceptionHandler(InvalidIdempotencyKeyException.class)
+    public ResponseEntity<ApiResponse<Void>> handleInvalidIdempotencyKey(
+            InvalidIdempotencyKeyException ex) {
+
+        log.warn("Invalid idempotency key: {}", ex.getMessage());
+
+        ApiResponse.ErrorDetails errorDetails = ApiResponse.ErrorDetails.builder()
+                .code("INVALID_IDEMPOTENCY_KEY")
+                .description(ex.getMessage())
+                .build();
+
+        return ResponseEntity
+                .status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.error(400, ex.getMessage(), errorDetails));
+    }
+
+    /**
      * Handle database constraint violations that slip past service checks.
      *
      * Example: two simultaneous rating requests for the same claim and rater.

@@ -10,6 +10,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.UUID;
 
 @Data
@@ -45,4 +46,5 @@ public class DonorProfileDto {
     private Double ratingAvg;
     private Integer totalListings;    private Integer totalClaimsReceived;
     private Double totalKgDonated;
+    private LocalDateTime updatedAt;
 }

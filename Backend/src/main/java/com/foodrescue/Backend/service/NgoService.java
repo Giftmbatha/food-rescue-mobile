@@ -10,11 +10,13 @@ import com.foodrescue.Backend.entity.User;
 import com.foodrescue.Backend.repository.ClaimRepository;
 import com.foodrescue.Backend.repository.NgoRepository;
 import com.foodrescue.Backend.repository.RatingRepository;
+import com.foodrescue.Backend.util.Timestamps;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -64,7 +66,7 @@ public class NgoService {
                 .ratingAvg(0.0)
                 .build();
 
-        Ngo saved = ngoRepository.save(ngo);
+        Ngo saved = ngoRepository.saveAndFlush(ngo);
 
         log.info(
                 "NGO profile created for user: {}",
@@ -83,13 +85,21 @@ public class NgoService {
 
     @Transactional(readOnly = true)
     public NgoProfileDto getMyProfile() {
+        return findMyProfile()
+                .orElseThrow(() -> new IllegalArgumentException("NGO profile not found"));
+    }
+
+    /**
+     * The current NGO's profile if it has been created, or empty otherwise.
+     */
+    @Transactional(readOnly = true)
+    public Optional<NgoProfileDto> findMyProfile() {
         User currentUser = currentUserService.getCurrentUser();
         if (currentUser.getRole() != User.Role.NGO) {
-            throw new IllegalStateException("Only NGOs have NGO profiles");
+            return Optional.empty();
         }
-        Ngo ngo = ngoRepository.findById(currentUser.getId())
-                .orElseThrow(() -> new IllegalArgumentException("NGO profile not found"));
-        return mapToProfileDto(ngo);
+        return ngoRepository.findById(currentUser.getId())
+                .map(this::mapToProfileDto);
     }
 
     @Transactional
@@ -112,7 +122,7 @@ public class NgoService {
         ngo.setServiceArea(dto.getServiceArea());
         ngo.setPhone(dto.getPhone());
 
-        Ngo saved = ngoRepository.save(ngo);
+        Ngo saved = ngoRepository.saveAndFlush(ngo);
         log.info("NGO profile updated: {}", ngoId);
 
         return mapToProfileDto(saved);
@@ -157,6 +167,7 @@ public class NgoService {
                 .serviceArea(ngo.getServiceArea())
                 .phone(ngo.getPhone())
                 .ratingAvg(ngo.getRatingAvg())
+                .updatedAt(Timestamps.toMicros(ngo.getUpdatedAt()))
                 .build();
     }
 }

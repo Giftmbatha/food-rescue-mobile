@@ -36,7 +36,7 @@ public interface NotificationRepository extends JpaRepository<Notification, UUID
 
     // Mark all notifications as read for a user.
     @Modifying
-    @Query("UPDATE Notification n SET n.isRead = true, n.readAt = :now " +
+    @Query("UPDATE Notification n SET n.isRead = true, n.readAt = :now, n.updatedAt = :now " +
             "WHERE n.user = :user AND n.isRead = false")
     void markAllAsRead(@Param("user") User user, @Param("now") LocalDateTime now);
 

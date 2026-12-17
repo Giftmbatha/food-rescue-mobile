@@ -7,6 +7,7 @@ import com.foodrescue.Backend.entity.User;
 import com.foodrescue.Backend.event.NotificationEvent;
 import com.foodrescue.Backend.event.NotificationEventType;
 import com.foodrescue.Backend.repository.NotificationRepository;
+import com.foodrescue.Backend.util.Timestamps;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -102,7 +103,7 @@ public class NotificationService {
         }
 
         notification.markAsRead();
-        return mapToDto(notificationRepository.save(notification));
+        return mapToDto(notificationRepository.saveAndFlush(notification));
     }
 
     // Mark all notifications as read (e.g., "Mark all read" button).
@@ -125,6 +126,7 @@ public class NotificationService {
                 .pushDelivered(n.getPushDelivered())
                 .dataPayload(n.getDataPayload())
                 .createdAt(n.getCreatedAt())
+                .updatedAt(Timestamps.toMicros(n.getUpdatedAt()))
                 .readAt(n.getReadAt())
                 .build();
     }

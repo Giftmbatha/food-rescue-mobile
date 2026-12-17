@@ -10,11 +10,13 @@ import com.foodrescue.Backend.repository.ClaimRepository;
 import com.foodrescue.Backend.repository.DonorRepository;
 import com.foodrescue.Backend.repository.ListingRepository;
 import com.foodrescue.Backend.repository.RatingRepository;
+import com.foodrescue.Backend.util.Timestamps;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -63,7 +65,7 @@ public class DonorService {
                 .ratingAvg(0.0)
                 .build();
 
-        Donor saved = donorRepository.save(donor);
+        Donor saved = donorRepository.saveAndFlush(donor);
 
         log.info(
                 "Donor profile created for user: {}",
@@ -88,13 +90,23 @@ public class DonorService {
      */
     @Transactional(readOnly = true)
     public DonorProfileDto getMyProfile() {
+        return findMyProfile()
+                .orElseThrow(() -> new IllegalArgumentException("Donor profile not found"));
+    }
+
+    /**
+     * The current donor's profile if it has been created, or empty when the
+     * user is not a donor or has not finished onboarding. Used by the sync
+     * snapshot so an incomplete profile does not fail the whole pull.
+     */
+    @Transactional(readOnly = true)
+    public Optional<DonorProfileDto> findMyProfile() {
         User currentUser = currentUserService.getCurrentUser();
         if (currentUser.getRole() != User.Role.DONOR) {
-            throw new IllegalStateException("Only donors have donor profiles");
+            return Optional.empty();
         }
-        Donor donor = donorRepository.findById(currentUser.getId())
-                .orElseThrow(() -> new IllegalArgumentException("Donor profile not found"));
-        return mapToProfileDto(donor);
+        return donorRepository.findById(currentUser.getId())
+                .map(this::mapToProfileDto);
     }
 
     /**
@@ -121,7 +133,7 @@ public class DonorService {
         donor.setContactPerson(dto.getContactPerson());
         donor.setPhone(dto.getPhone());
 
-        Donor saved = donorRepository.save(donor);
+        Donor saved = donorRepository.saveAndFlush(donor);
         log.info("Donor profile updated: {}", donorId);
 
         return mapToProfileDto(saved);
@@ -167,6 +179,7 @@ public class DonorService {
                 .contactPerson(donor.getContactPerson())
                 .phone(donor.getPhone())
                 .ratingAvg(donor.getRatingAvg())
+                .updatedAt(Timestamps.toMicros(donor.getUpdatedAt()))
                 .build();
     }
 }
