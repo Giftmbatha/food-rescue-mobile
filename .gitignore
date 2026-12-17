@@ -39,6 +39,8 @@ pubspec.lock
 ### Local environment (do not commit credentials) ###
 .env
 Backend/.env
+deploy/secrets/
+hs_err_pid*.log
 
 ### VS Code ###
 .vscode/
