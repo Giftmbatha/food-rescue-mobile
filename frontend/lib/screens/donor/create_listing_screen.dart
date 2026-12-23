@@ -5,7 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../core/errors/app_exception.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/utils/id_generator.dart';
 import '../../models/listing_model.dart';
 import '../../providers/listing_provider.dart';
 import '../../providers/location_provider.dart';
@@ -422,15 +424,29 @@ class _CreateListingScreenState
       ref.read(listingRepositoryProvider);
 
       final imageObjectKeys = <String>[];
+      final localImagePaths = <String>[];
 
-      // Upload selected photos first.
-      for (final image in _selectedImages) {
-        final objectKey =
-        await repository.uploadImage(image);
+      // Upload selected photos first. If the connection drops part-way through,
+      // hand the remaining local files to the repository so they can be staged
+      // in the offline outbox and uploaded during sync.
+      for (var i = 0; i < _selectedImages.length; i++) {
+        final image = _selectedImages[i];
+        try {
+          final objectKey =
+          await repository.uploadImage(image);
 
-        if (objectKey != null &&
-            objectKey.trim().isNotEmpty) {
-          imageObjectKeys.add(objectKey);
+          if (objectKey != null &&
+              objectKey.trim().isNotEmpty) {
+            imageObjectKeys.add(objectKey);
+          }
+        } catch (error) {
+          if (!isOfflineFailure(error)) {
+            rethrow;
+          }
+          localImagePaths.addAll(
+            _selectedImages.sublist(i).map((selected) => selected.path),
+          );
+          break;
         }
       }
 
@@ -446,6 +462,8 @@ class _CreateListingScreenState
           _notesController.text.trim().isEmpty
               ? null
               : _notesController.text.trim();
+
+      var queuedOffline = false;
 
       if (_isEditing) {
         final body = <String, dynamic>{
@@ -465,17 +483,23 @@ class _CreateListingScreenState
 
         // Only replace photos when the donor picked new ones, otherwise the
         // existing images stay attached to the listing.
-        if (imageObjectKeys.isNotEmpty) {
-          body['imageObjectKeys'] = imageObjectKeys;
+        if (imageObjectKeys.isNotEmpty ||
+            localImagePaths.isNotEmpty) {
+          if (imageObjectKeys.isNotEmpty) {
+            body['imageObjectKeys'] = imageObjectKeys;
+          }
           body['imageCaptions'] = <String>[];
         }
 
-        await repository.updateListing(
+        queuedOffline = await repository.updateListing(
           widget.listing!.id,
           body: body,
+          localImagePaths: localImagePaths,
+          expectedUpdatedAt:
+              widget.listing!.updatedAt?.toIso8601String(),
         );
       } else {
-        await repository.createListing(
+        final created = await repository.createListing(
           title: _titleController.text.trim(),
           description: description,
           category: _selectedCategory!,
@@ -491,7 +515,10 @@ class _CreateListingScreenState
           allowPartialClaims:
           _allowPartialClaims,
           imageObjectKeys: imageObjectKeys,
+          localImagePaths: localImagePaths,
+          imageCaptions: const [],
         );
+        queuedOffline = isLocalId(created.id);
       }
 
       ref.invalidate(listingsProvider);
@@ -505,9 +532,13 @@ class _CreateListingScreenState
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            _isEditing
-                ? 'Donation updated successfully.'
-                : 'Donation published successfully.',
+            queuedOffline
+                ? (_isEditing
+                    ? 'Offline changes saved and queued for sync.'
+                    : 'Donation saved offline and queued to publish.')
+                : (_isEditing
+                    ? 'Donation updated successfully.'
+                    : 'Donation published successfully.'),
           ),
         ),
       );

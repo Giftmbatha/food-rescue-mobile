@@ -197,7 +197,7 @@ void main() {
     expect(await cache.getNgoStats(), isNull);
   });
 
-  test('snapshot without coordinates keeps the previous nearby cache',
+  test('snapshot without coordinates removes the stale nearby cache',
       () async {
     await cache.applySnapshot(
       SyncSnapshotModel.fromJson(
@@ -224,9 +224,12 @@ void main() {
       ),
     );
 
+    // The location-scoped nearby bucket must not survive a snapshot that did
+    // not include nearby results for the current coordinates.
     final metadata = await cache.getMetadata();
-    expect(metadata.nearbyLatitude, -26.2041);
-    expect(metadata.nearbyListingsCachedAt, isNotNull);
+    expect(metadata.nearbyLatitude, isNull);
+    expect(metadata.nearbyLongitude, isNull);
+    expect(metadata.nearbyListingsCachedAt, isNull);
 
     final nearby = await cache.getNearbyListings(
       latitude: -26.2041,
@@ -234,8 +237,9 @@ void main() {
       distanceMeters: 5000,
     );
 
+    // Falls back to the fresh available bucket only; stale near-1 is gone.
     expect(nearby, isNotNull);
-    expect(nearby!.map((l) => l.id), containsAll(['l-2', 'near-1']));
+    expect(nearby!.map((l) => l.id), ['l-2']);
   });
 
   test('nearby query filters by radius and sorts closest first', () async {

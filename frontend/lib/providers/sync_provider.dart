@@ -1,166 +1,256 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-enum SyncActionType {
-  claim,
-  listing,
-  profile,
-}
+import '../data/cache/local_cache.dart';
+import '../models/outbox_model.dart';
+import '../services/outbox_events.dart';
+import '../services/outbox_service.dart';
+import '../services/sync_coordinator.dart';
+import 'cache_provider.dart';
+import 'connectivity_provider.dart';
+import 'outbox_provider.dart';
+import 'sync_repository_provider.dart';
 
-class SyncAction {
-  final String id;
-  final SyncActionType type;
-  final String title;
-  final String subtitle;
-
-  const SyncAction({
-    required this.id,
-    required this.type,
-    required this.title,
-    required this.subtitle,
-  });
-}
-
+/// UI state for the durable offline write queue.
 class SyncQueueState {
-  final List<SyncAction> items;
+  final List<OutboxItem> items;
   final bool isOffline;
   final bool isSyncing;
-  final String lastAttempt;
+  final DateTime? lastAttemptAt;
 
   const SyncQueueState({
     this.items = const [],
-    this.isOffline = true,
+    this.isOffline = false,
     this.isSyncing = false,
-    this.lastAttempt = 'JUST NOW',
+    this.lastAttemptAt,
   });
 
-  int get pendingCount => items.length;
+  /// Actions still waiting for a successful sync (including backoff waits).
+  int get pendingCount =>
+      items.where((item) => item.isPending || item.isSyncing).length;
+
+  /// Permanently failed actions that need the user's attention.
+  int get failedCount => items.where((item) => item.isFailed).length;
+
+  int get conflictCount => items.where((item) => item.isConflict).length;
+
+  int get totalCount => items.length;
+
+  bool get hasItems => items.isNotEmpty;
+
+  DateTime? get latestAttemptAt {
+    DateTime? latest = lastAttemptAt;
+    for (final item in items) {
+      final at = item.attemptedAt;
+      if (at != null && (latest == null || at.isAfter(latest))) {
+        latest = at;
+      }
+    }
+    return latest;
+  }
 
   SyncQueueState copyWith({
-    List<SyncAction>? items,
+    List<OutboxItem>? items,
     bool? isOffline,
     bool? isSyncing,
-    String? lastAttempt,
+    DateTime? lastAttemptAt,
   }) {
     return SyncQueueState(
       items: items ?? this.items,
       isOffline: isOffline ?? this.isOffline,
       isSyncing: isSyncing ?? this.isSyncing,
-      lastAttempt: lastAttempt ?? this.lastAttempt,
+      lastAttemptAt: lastAttemptAt ?? this.lastAttemptAt,
     );
   }
 }
 
-const _ngoSeedActions = [
-  SyncAction(
-    id: 'claim-artisan-bread',
-    type: SyncActionType.claim,
-    title: 'Claim: Fresh Artisan Bread',
-    subtitle: '10 min ago · Local Bakery',
-  ),
-  SyncAction(
-    id: 'listing-apples',
-    type: SyncActionType.listing,
-    title: 'List: 10kg Apples',
-    subtitle: '22 min ago · Warehouse A',
-  ),
-  SyncAction(
-    id: 'profile-update',
-    type: SyncActionType.profile,
-    title: 'Profile Update',
-    subtitle: '1 hour ago · User Settings',
-  ),
-];
+/// Relative label for the "last attempt" footer, e.g. `JUST NOW`.
+String formatSyncAttempt(DateTime? at) {
+  if (at == null) return 'NEVER';
 
-const _donorSeedActions = [
-  SyncAction(
-    id: 'donor-list-apples',
-    type: SyncActionType.listing,
-    title: 'List: 10kg Apples',
-    subtitle: '22 min ago · Warehouse A',
-  ),
-  SyncAction(
-    id: 'donor-edit-bread',
-    type: SyncActionType.listing,
-    title: 'Update: Fresh Artisan Bread',
-    subtitle: '45 min ago · Listing details',
-  ),
-  SyncAction(
-    id: 'donor-profile-update',
-    type: SyncActionType.profile,
-    title: 'Profile Update',
-    subtitle: '1 hour ago · Contact details',
-  ),
-];
+  final diff = DateTime.now().toUtc().difference(at.toUtc());
 
-/// Prototype queue for the offline sync screen.
-///
-/// The rows below mirror the design so the screen can be reviewed before
-/// offline persistence and the backend sync endpoint exist. Once those land,
-/// failed actions should be written to this notifier instead of the seeded
-/// list.
+  if (diff.isNegative || diff.inSeconds < 45) return 'JUST NOW';
+  if (diff.inMinutes < 1) return '${diff.inSeconds} SEC AGO';
+  if (diff.inMinutes < 60) return '${diff.inMinutes} MIN AGO';
+  if (diff.inHours < 24) return '${diff.inHours} HR AGO';
+
+  return '${diff.inDays} DAYS AGO';
+}
+
+/// Reads the encrypted outbox and drives the [SyncCoordinator].
 class SyncQueueNotifier extends Notifier<SyncQueueState> {
-  SyncQueueNotifier({
-    List<SyncAction> seed = _ngoSeedActions,
-  }) : _seed = seed;
+  StreamSubscription<void>? _outboxSubscription;
+  StreamSubscription<bool>? _connectivitySubscription;
+  bool _syncInFlight = false;
+  DateTime? _lastAttemptAt;
+  int _refreshGeneration = 0;
 
-  final List<SyncAction> _seed;
+  OutboxService get _outbox => ref.read(outboxServiceProvider);
+
+  SyncCoordinator get _coordinator => ref.read(syncCoordinatorProvider);
 
   @override
   SyncQueueState build() {
-    return SyncQueueState(items: _seed);
-  }
+    // Watch so the notifier rebuilds if the cache/connectivity services are
+    // swapped (for example in tests).
+    ref.watch(outboxServiceProvider);
+    ref.watch(syncCoordinatorProvider);
+    final connectivity = ref.watch(connectivityServiceProvider);
 
-  void clear() {
-    state = state.copyWith(items: const []);
-  }
+    unawaited(_outboxSubscription?.cancel());
+    _outboxSubscription =
+        OutboxEvents.changes.listen((_) => unawaited(refresh()));
 
-  void remove(String id) {
-    state = state.copyWith(
-      items: state.items
-          .where((item) => item.id != id)
-          .toList(),
-    );
-  }
-
-  /// Local-only reconnect used by the prototype screen.
-  Future<void> retryConnection() async {
-    if (state.isSyncing) return;
-
-    state = state.copyWith(isSyncing: true);
-
-    await Future<void>.delayed(
-      const Duration(milliseconds: 600),
-    );
-
-    state = state.copyWith(
-      isSyncing: false,
-      isOffline: false,
-      lastAttempt: 'JUST NOW',
-    );
-  }
-
-  /// Local-only sync so the success state can be reviewed. This will call the
-  /// backend queue endpoint once offline support is implemented.
-  Future<bool> syncAll() async {
-    if (state.isOffline ||
-        state.isSyncing ||
-        state.items.isEmpty) {
-      return false;
+    unawaited(_connectivitySubscription?.cancel());
+    _connectivitySubscription = null;
+    try {
+      _connectivitySubscription =
+          connectivity.onConnectivityChanged.listen((online) {
+        if (!ref.mounted) return;
+        state = state.copyWith(isOffline: !online);
+        unawaited(refresh());
+      });
+    } catch (_) {
+      // Connectivity events unavailable; manual refresh still works.
     }
 
-    state = state.copyWith(isSyncing: true);
+    ref.onDispose(() {
+      unawaited(_outboxSubscription?.cancel());
+      unawaited(_connectivitySubscription?.cancel());
+    });
 
-    await Future<void>.delayed(
-      const Duration(milliseconds: 800),
-    );
+    unawaited(refresh());
+    return const SyncQueueState();
+  }
 
+  /// Reload the queue and connectivity state.
+  Future<void> refresh() async {
+    // Outbox events and connectivity changes can overlap several refreshes;
+    // only the newest read may publish state, otherwise an older read could
+    // overwrite the settled queue with a stale "syncing" snapshot.
+    final generation = ++_refreshGeneration;
+
+    try {
+      final cache = await resolveCache(ref.read(cacheLookupProvider));
+      final items = cache == null
+          ? const <OutboxItem>[]
+          : await cache.getOutboxItems();
+      final offline = await _outbox.isOfflineNow();
+      final lastSynced = cache == null ? null : await cache.getLastSyncedAt();
+
+      if (!ref.mounted || generation != _refreshGeneration) return;
+
+      DateTime? lastAttempt = _lastAttemptAt ?? lastSynced;
+      for (final item in items) {
+        final at = item.attemptedAt;
+        if (at != null &&
+            (lastAttempt == null || at.isAfter(lastAttempt))) {
+          lastAttempt = at;
+        }
+      }
+      if (lastAttempt != null) {
+        _lastAttemptAt = lastAttempt;
+      }
+
+      state = SyncQueueState(
+        items: items,
+        isOffline: offline,
+        isSyncing:
+            _syncInFlight || items.any((item) => item.isSyncing),
+        lastAttemptAt: _lastAttemptAt,
+      );
+    } catch (_) {
+      // Keep the last known state when the cache cannot be read.
+    }
+  }
+
+  /// Retry a failed item (or force a pending item to try now).
+  Future<void> retryItem(String id) async {
+    final cache = await resolveCache(ref.read(cacheLookupProvider));
+    if (cache == null) return;
+
+    await cache.retryOutboxItem(id);
+    OutboxEvents.notifyChanged();
+    await runSync();
+  }
+
+  /// Discard a queued action. Keeps the server version for conflicts.
+  Future<void> discardItem(String id) async {
+    final cache = await resolveCache(ref.read(cacheLookupProvider));
+    if (cache == null) return;
+
+    final item = await cache.getOutboxItem(id);
+    if (item == null) return;
+
+    await cache.removeOutboxItem(id);
+    await _outbox.cleanupFiles(item.localImages);
+
+    // Remove optimistic rows for an offline-created entity that never made it
+    // to the server.
+    if (item.operation == OutboxOperation.listingCreate &&
+        item.tempId != null) {
+      await cache.removeListing(item.tempId!);
+    } else if (item.operation == OutboxOperation.claimCreate &&
+        item.tempId != null) {
+      await cache.removeClaim(item.tempId!);
+    }
+
+    OutboxEvents.notifyChanged();
+    unawaited(ref.read(syncRepositoryProvider).refreshCache());
+    await refresh();
+  }
+
+  /// Discard every queued action (used by the queue menu).
+  Future<void> clear() async {
+    final cache = await resolveCache(ref.read(cacheLookupProvider));
+    if (cache == null) return;
+
+    final items = await cache.getOutboxItems();
+    for (final item in items) {
+      await _outbox.cleanupFiles(item.localImages);
+    }
+    await cache.clearOutbox();
+
+    OutboxEvents.notifyChanged();
+    unawaited(ref.read(syncRepositoryProvider).refreshCache());
+    await refresh();
+  }
+
+  /// Re-check connectivity after the user taps "Retry Connection".
+  Future<bool> recheckConnection() async {
+    await refresh();
+    if (!state.isOffline) {
+      unawaited(syncAll());
+      return true;
+    }
+    return false;
+  }
+
+  /// Drain every pending action now.
+  Future<SyncRunResult> runSync() async {
+    if (_syncInFlight) {
+      return _coordinator.sync(force: true);
+    }
+    _syncInFlight = true;
+    _lastAttemptAt = DateTime.now().toUtc();
     state = state.copyWith(
-      items: const [],
-      isSyncing: false,
-      lastAttempt: 'JUST NOW',
+      isSyncing: true,
+      lastAttemptAt: _lastAttemptAt,
     );
 
-    return true;
+    try {
+      return await _coordinator.sync(force: true);
+    } finally {
+      _syncInFlight = false;
+      await refresh();
+    }
+  }
+
+  Future<bool> syncAll() async {
+    final result = await runSync();
+    return result.synced > 0 && result.pending == 0 && result.failed == 0;
   }
 }
 
@@ -169,8 +259,8 @@ final syncQueueProvider =
   () => SyncQueueNotifier(),
 );
 
-/// Donor queue with donation-focused prototype actions.
+/// Donor-facing view of the same durable queue.
 final donorSyncQueueProvider =
     NotifierProvider<SyncQueueNotifier, SyncQueueState>(
-  () => SyncQueueNotifier(seed: _donorSeedActions),
+  () => SyncQueueNotifier(),
 );

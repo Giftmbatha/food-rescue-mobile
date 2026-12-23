@@ -1,35 +1,67 @@
 import '../core/errors/app_exception.dart';
+import '../core/utils/id_generator.dart';
 import '../data/cache/local_cache.dart';
 import '../models/claim_model.dart';
+import '../models/outbox_model.dart';
 import '../services/api_service.dart';
+import '../services/outbox_service.dart';
 
 class ClaimRepository {
   final ApiService _api;
   final CacheLookup? _cache;
+  final OutboxService? _outbox;
 
-  ClaimRepository(this._api, {CacheLookup? cache}) : _cache = cache;
+  ClaimRepository(
+    this._api, {
+    CacheLookup? cache,
+    OutboxService? outbox,
+  })  : _cache = cache,
+        _outbox = outbox;
 
   Future<ClaimModel> createClaim({
     required String listingId,
     required DateTime proposedPickupTime,
     String? message,
   }) async {
-    final response = await _api.post(
-      '/claims',
-      body: {
-        'listingId': listingId,
-        'proposedPickupTime':
-        proposedPickupTime.toIso8601String(),
-        if (message != null &&
-            message.trim().isNotEmpty)
-          'message': message.trim(),
-      },
-    );
+    final idempotencyKey = generateUuidV4();
+    final trimmedMessage = message != null && message.trim().isNotEmpty
+        ? message.trim()
+        : null;
 
-    final raw = _unwrapMap(response);
-    await _cacheClaim(raw);
+    try {
+      final response = await _api.post(
+        '/claims',
+        body: {
+          'listingId': listingId,
+          'proposedPickupTime': proposedPickupTime.toIso8601String(),
+          if (trimmedMessage != null) 'message': trimmedMessage,
+        },
+        idempotencyKey: idempotencyKey,
+      );
 
-    return ClaimModel.fromJson(raw);
+      final raw = _unwrapMap(response);
+      await _cacheClaim(raw);
+
+      return ClaimModel.fromJson(raw);
+    } catch (error) {
+      if (!isOfflineFailure(error)) {
+        rethrow;
+      }
+
+      final cache = await resolveCache(_cache);
+      final outbox = _outbox;
+      if (cache == null || outbox == null) {
+        rethrow;
+      }
+
+      return outbox.queueClaimCreate(
+        cache: cache,
+        idempotencyKey: idempotencyKey,
+        listingId: listingId,
+        proposedPickupTime: proposedPickupTime,
+        message: trimmedMessage,
+      );
+    }
   }
 
   Future<ClaimModel> getClaim(
@@ -104,28 +136,111 @@ class ClaimRepository {
 
   Future<ClaimModel> cancelClaim(
       String claimId,
-      ) async {
-    final response = await _api.post(
-      '/claims/$claimId/cancel',
+      ) {
+    return _queueableStatusUpdate(
+      claimId: claimId,
+      operation: OutboxOperation.claimCancel,
+      status: 'CANCELLED',
+      request: (key) => _api.post(
+        '/claims/$claimId/cancel',
+        idempotencyKey: key,
+      ),
     );
-
-    final raw = _unwrapMap(response);
-    await _cacheClaim(raw);
-
-    return ClaimModel.fromJson(raw);
   }
 
   Future<ClaimModel> completeClaim(
       String claimId,
-      ) async {
-    final response = await _api.put(
-      '/claims/$claimId/complete',
+      ) {
+    return _queueableStatusUpdate(
+      claimId: claimId,
+      operation: OutboxOperation.claimComplete,
+      status: 'COMPLETED',
+      request: (key) => _api.put(
+        '/claims/$claimId/complete',
+        idempotencyKey: key,
+      ),
     );
+  }
 
-    final raw = _unwrapMap(response);
-    await _cacheClaim(raw);
+  Future<ClaimModel> approveClaim({
+    required String claimId,
+    String? donorResponse,
+  }) {
+    final trimmed = donorResponse != null && donorResponse.trim().isNotEmpty
+        ? donorResponse.trim()
+        : null;
+    return _queueableStatusUpdate(
+      claimId: claimId,
+      operation: OutboxOperation.claimApprove,
+      status: 'APPROVED',
+      donorResponse: trimmed,
+      request: (key) => _api.put(
+        '/claims/$claimId/approve',
+        body: {
+          if (trimmed != null) 'donorResponse': trimmed,
+        },
+        idempotencyKey: key,
+      ),
+    );
+  }
 
-    return ClaimModel.fromJson(raw);
+  Future<ClaimModel> rejectClaim({
+    required String claimId,
+    String? donorResponse,
+  }) {
+    final trimmed = donorResponse != null && donorResponse.trim().isNotEmpty
+        ? donorResponse.trim()
+        : null;
+    return _queueableStatusUpdate(
+      claimId: claimId,
+      operation: OutboxOperation.claimReject,
+      status: 'REJECTED',
+      donorResponse: trimmed,
+      request: (key) => _api.put(
+        '/claims/$claimId/reject',
+        body: {
+          if (trimmed != null) 'donorResponse': trimmed,
+        },
+        idempotencyKey: key,
+      ),
+    );
+  }
+
+  Future<ClaimModel> _queueableStatusUpdate({
+    required String claimId,
+    required String operation,
+    required String status,
+    required Future<dynamic> Function(String idempotencyKey) request,
+    String? donorResponse,
+  }) async {
+    final idempotencyKey = generateUuidV4();
+
+    try {
+      final response = await request(idempotencyKey);
+      final raw = _unwrapMap(response);
+      await _cacheClaim(raw);
+
+      return ClaimModel.fromJson(raw);
+    } catch (error) {
+      if (!isOfflineFailure(error)) {
+        rethrow;
+      }
+
+      final cache = await resolveCache(_cache);
+      final outbox = _outbox;
+      if (cache == null || outbox == null) {
+        rethrow;
+      }
+
+      return outbox.queueClaimStatus(
+        cache: cache,
+        idempotencyKey: idempotencyKey,
+        operation: operation,
+        claimId: claimId,
+        status: status,
+        donorResponse: donorResponse,
+      );
+    }
   }
 
   Future<void> submitRating({
@@ -133,16 +248,39 @@ class ClaimRepository {
     required int score,
     String? comment,
   }) async {
-    await _api.post(
-      '/ratings',
-      body: {
-        'claimId': claimId,
-        'score': score,
-        if (comment != null &&
-            comment.trim().isNotEmpty)
-          'comment': comment.trim(),
-      },
-    );
+    final idempotencyKey = generateUuidV4();
+    final trimmedComment =
+        comment != null && comment.trim().isNotEmpty ? comment.trim() : null;
+
+    try {
+      await _api.post(
+        '/ratings',
+        body: {
+          'claimId': claimId,
+          'score': score,
+          if (trimmedComment != null) 'comment': trimmedComment,
+        },
+        idempotencyKey: idempotencyKey,
+      );
+    } catch (error) {
+      if (!isOfflineFailure(error)) {
+        rethrow;
+      }
+
+      final cache = await resolveCache(_cache);
+      final outbox = _outbox;
+      if (cache == null || outbox == null) {
+        rethrow;
+      }
+
+      await outbox.queueRating(
+        cache: cache,
+        idempotencyKey: idempotencyKey,
+        claimId: claimId,
+        score: score,
+        comment: trimmedComment,
+      );
+    }
   }
 
   Map<String, dynamic> _unwrapMap(
@@ -166,43 +304,5 @@ class ClaimRepository {
       ) async {
     final cache = await resolveCache(_cache);
     await cache?.upsertClaim(raw);
-  }
-
-  Future<ClaimModel> approveClaim({
-    required String claimId,
-    String? donorResponse,
-  }) async {
-    final response = await _api.put(
-      '/claims/$claimId/approve',
-      body: {
-        if (donorResponse != null &&
-            donorResponse.trim().isNotEmpty)
-          'donorResponse': donorResponse.trim(),
-      },
-    );
-
-    final raw = _unwrapMap(response);
-    await _cacheClaim(raw);
-
-    return ClaimModel.fromJson(raw);
-  }
-
-  Future<ClaimModel> rejectClaim({
-    required String claimId,
-    String? donorResponse,
-  }) async {
-    final response = await _api.put(
-      '/claims/$claimId/reject',
-      body: {
-        if (donorResponse != null &&
-            donorResponse.trim().isNotEmpty)
-          'donorResponse': donorResponse.trim(),
-      },
-    );
-
-    final raw = _unwrapMap(response);
-    await _cacheClaim(raw);
-
-    return ClaimModel.fromJson(raw);
   }
 }

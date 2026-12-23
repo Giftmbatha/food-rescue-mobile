@@ -74,6 +74,51 @@ void main() {
     expect(listings.single.updatedAt, DateTime.parse('2026-12-20T10:05:00'));
   });
 
+  test('persists the outbox inside the encrypted database', () async {
+    final service = LocalCacheService(
+      keyStorage: CacheKeyStorage(),
+      supportDirectory: () async => tempDir,
+    );
+    addTearDown(service.close);
+
+    await service.setActiveUser('user-1');
+    final cache = await service.current;
+    await cache!.enqueueOutbox(
+      operation: 'listing_create',
+      entityId: 'local-listing-1',
+      tempId: 'local-listing-1',
+      label: 'Publish listing: Secret Outbox Kitchen',
+      payload: {
+        'body': {'title': 'Secret Outbox Kitchen'},
+      },
+      idempotencyKey: 'key-outbox',
+    );
+
+    final file = File(
+      p.join(tempDir.path, 'food_rescue_cache_user-1.sqlite'),
+    );
+    final bytes = await file.readAsBytes();
+    final asText = String.fromCharCodes(bytes);
+    expect(asText.contains('Secret Outbox Kitchen'), isFalse);
+    expect(asText.contains('key-outbox'), isFalse);
+
+    await service.close();
+    final reopened = LocalCacheService(
+      keyStorage: CacheKeyStorage(),
+      supportDirectory: () async => tempDir,
+    );
+    addTearDown(reopened.close);
+
+    await reopened.setActiveUser('user-1');
+    final reopenedCache = await reopened.current;
+    final items = await reopenedCache!.getOutboxItems();
+    expect(items, hasLength(1));
+    expect(items.single.label, 'Publish listing: Secret Outbox Kitchen');
+    expect(items.single.tempId, 'local-listing-1');
+    expect(items.single.idempotencyKey, 'key-outbox');
+    expect(items.single.payload['body'], {'title': 'Secret Outbox Kitchen'});
+  });
+
   test('refuses to open a database with the wrong key', () async {
     final service = LocalCacheService(
       keyStorage: CacheKeyStorage(),

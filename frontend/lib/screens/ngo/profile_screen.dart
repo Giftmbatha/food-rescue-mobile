@@ -361,7 +361,8 @@ class _NgoProfileScreenState
   }
 
   Widget _buildSyncCard(SyncQueueState syncState) {
-    final pending = syncState.pendingCount;
+    final queued = syncState.totalCount;
+    final failed = syncState.failedCount;
 
     return Material(
       color: AppColors.surface,
@@ -378,12 +379,14 @@ class _NgoProfileScreenState
             children: [
               NgoIconTile(
                 icon: Icons.cloud_sync_outlined,
-                background: pending == 0
+                background: queued == 0
                     ? AppColors.leafSoft
                     : AppColors.warningSoft,
-                foreground: pending == 0
+                foreground: queued == 0
                     ? AppColors.brandGreen
-                    : AppColors.amber,
+                    : failed > 0
+                        ? AppColors.danger
+                        : AppColors.amber,
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -401,9 +404,11 @@ class _NgoProfileScreenState
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      pending == 0
+                      queued == 0
                           ? 'Nothing waiting to sync'
-                          : '$pending actions pending sync',
+                          : failed > 0
+                              ? '$queued actions need attention'
+                              : '$queued actions pending sync',
                       style: const TextStyle(
                         fontSize: 12.5,
                         color: AppColors.muted,

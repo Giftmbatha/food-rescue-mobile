@@ -203,7 +203,8 @@ class ProfileScreen extends ConsumerWidget {
     BuildContext context,
     SyncQueueState syncState,
   ) {
-    final pending = syncState.pendingCount;
+    final queued = syncState.totalCount;
+    final failed = syncState.failedCount;
 
     return Material(
       color: AppColors.surface,
@@ -220,12 +221,14 @@ class ProfileScreen extends ConsumerWidget {
             children: [
               NgoIconTile(
                 icon: Icons.cloud_sync_outlined,
-                background: pending == 0
+                background: queued == 0
                     ? AppColors.leafSoft
                     : AppColors.warningSoft,
-                foreground: pending == 0
+                foreground: queued == 0
                     ? AppColors.brandGreen
-                    : AppColors.amber,
+                    : failed > 0
+                        ? AppColors.danger
+                        : AppColors.amber,
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -242,9 +245,11 @@ class ProfileScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      pending == 0
+                      queued == 0
                           ? 'Everything is synced'
-                          : '$pending changes waiting to sync',
+                          : failed > 0
+                              ? '$queued changes need attention'
+                              : '$queued changes waiting to sync',
                       style: const TextStyle(
                         fontSize: 12.5,
                         color: AppColors.muted,

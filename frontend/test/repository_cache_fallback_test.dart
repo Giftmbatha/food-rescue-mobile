@@ -12,6 +12,7 @@ import 'package:food_rescue_mobile/core/errors/app_exception.dart';
 import 'package:food_rescue_mobile/core/storage/token_storage.dart';
 import 'package:food_rescue_mobile/data/cache/app_database.dart';
 import 'package:food_rescue_mobile/data/cache/local_cache.dart';
+import 'package:food_rescue_mobile/models/outbox_model.dart';
 import 'package:food_rescue_mobile/models/sync_snapshot_model.dart';
 import 'package:food_rescue_mobile/repositories/claim_repository.dart';
 import 'package:food_rescue_mobile/repositories/listing_repository.dart';
@@ -19,6 +20,7 @@ import 'package:food_rescue_mobile/repositories/ngo_repository.dart';
 import 'package:food_rescue_mobile/repositories/notification_repository.dart';
 import 'package:food_rescue_mobile/repositories/profile_repository.dart';
 import 'package:food_rescue_mobile/services/api_service.dart';
+import 'package:food_rescue_mobile/services/outbox_service.dart';
 
 import 'support/cache_test_data.dart';
 
@@ -360,24 +362,50 @@ void main() {
   });
 
   group('NotificationRepository', () {
-    test('serves cached notifications and unread count when offline', () async {
+    test('serves cached notifications and queues offline read state', () async {
       await seedCache();
-
+      final tempDir = await Directory.systemTemp.createTemp('food_rescue_read');
+      addTearDown(() async {
+        if (await tempDir.exists()) {
+          await tempDir.delete(recursive: true);
+        }
+      });
+      final outbox = OutboxService(
+        cache: () async => cache,
+        outboxDirectory: () async => tempDir,
+      );
       final repository = NotificationRepository(
         offlineApi(),
         cache: () async => cache,
+        outbox: outbox,
       );
 
       final notifications = await repository.getNotifications();
       expect(notifications, hasLength(2));
       expect(await repository.getUnreadCount(), 1);
 
-      // Sending read state still fails offline until the outbox milestone.
-      await expectLater(
-        repository.markAsRead('note-1'),
-        throwsA(isA<ApiException>()),
+      // Offline reads are applied optimistically and queued in the outbox.
+      await repository.markAsRead('note-1');
+      expect(await cache.getUnreadCount(), 0);
+      expect(
+        (await cache.getNotifications())!
+            .firstWhere((n) => n.id == 'note-1')
+            .isRead,
+        isTrue,
       );
-      expect(await cache.getUnreadCount(), 1);
+      final queued = await cache.getOutboxItems();
+      expect(queued, hasLength(1));
+      expect(queued.single.operation, OutboxOperation.notificationRead);
+      expect(queued.single.entityId, 'note-1');
+
+      await repository.markAllAsRead();
+      expect(
+        (await cache.getOutboxItems()).map((i) => i.operation),
+        [
+          OutboxOperation.notificationRead,
+          OutboxOperation.notificationReadAll,
+        ],
+      );
     });
 
     test('rethrows when offline with an empty cache', () async {
