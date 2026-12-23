@@ -1,13 +1,15 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+﻿import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/listing_model.dart';
 import '../repositories/listing_repository.dart';
 import '../services/api_service.dart';
+import 'cache_provider.dart';
 
 final listingRepositoryProvider =
 Provider<ListingRepository>((ref) {
   return ListingRepository(
     ApiService(),
+    cache: ref.watch(cacheLookupProvider),
   );
 });
 

@@ -5,6 +5,7 @@ class NotificationModel {
   final String body;
   final bool isRead;
   final DateTime? createdAt;
+  final DateTime? updatedAt;
 
   const NotificationModel({
     this.id,
@@ -13,6 +14,7 @@ class NotificationModel {
     required this.body,
     required this.isRead,
     this.createdAt,
+    this.updatedAt,
   });
 
   factory NotificationModel.fromJson(
@@ -30,6 +32,10 @@ class NotificationModel {
           DateTime.tryParse(
             json['createdAt']?.toString() ?? '',
           ),
+      updatedAt:
+          DateTime.tryParse(
+            json['updatedAt']?.toString() ?? '',
+          ),
     );
   }
 
@@ -43,6 +49,7 @@ class NotificationModel {
       body: body,
       isRead: isRead ?? this.isRead,
       createdAt: createdAt,
+      updatedAt: updatedAt,
     );
   }
 }

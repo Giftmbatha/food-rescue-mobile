@@ -1,13 +1,15 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+﻿import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/claim_model.dart';
 import '../repositories/claim_repository.dart';
 import '../services/api_service.dart';
+import 'cache_provider.dart';
 
 final claimRepositoryProvider =
 Provider<ClaimRepository>((ref) {
   return ClaimRepository(
     ApiService(),
+    cache: ref.watch(cacheLookupProvider),
   );
 });
 

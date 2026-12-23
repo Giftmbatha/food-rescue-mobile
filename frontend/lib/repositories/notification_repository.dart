@@ -1,38 +1,79 @@
+import '../core/errors/app_exception.dart';
+import '../data/cache/local_cache.dart';
 import '../models/notification_model.dart';
 import '../services/api_service.dart';
 
 class NotificationRepository {
   final ApiService _api;
+  final CacheLookup? _cache;
 
-  NotificationRepository(this._api);
+  NotificationRepository(this._api, {CacheLookup? cache}) : _cache = cache;
 
   Future<List<NotificationModel>>
       getNotifications() async {
-    final response =
-        await _api.get('/notifications');
+    final cache = await resolveCache(_cache);
 
-    final data = _unwrap(response);
+    try {
+      final response =
+          await _api.get('/notifications');
 
-    final entries = data is List
-        ? data
-        : data is Map<String, dynamic> &&
-                data['content'] is List
-            ? data['content'] as List
-            : const [];
+      final data = _unwrap(response);
 
-    return entries
-        .whereType<Map<String, dynamic>>()
-        .map(NotificationModel.fromJson)
-        .toList();
+      final entries = data is List
+          ? data
+          : data is Map<String, dynamic> &&
+                  data['content'] is List
+              ? data['content'] as List
+              : const [];
+
+      final raw = entries
+          .whereType<Map<String, dynamic>>()
+          .toList();
+
+      await cache?.replaceNotifications(raw);
+
+      return raw.map(NotificationModel.fromJson).toList();
+    } catch (error) {
+      if (isOfflineFailure(error)) {
+        final cached = await cache?.getNotifications();
+
+        if (cached != null) {
+          return cached;
+        }
+      }
+
+      rethrow;
+    }
   }
 
   Future<int> getUnreadCount() async {
-    final response = await _api.get(
-      '/notifications/unread-count',
-    );
+    final cache = await resolveCache(_cache);
 
-    final data = _unwrap(response);
+    try {
+      final response = await _api.get(
+        '/notifications/unread-count',
+      );
 
+      final data = _unwrap(response);
+      final count = _parseCount(data);
+
+      await cache?.setUnreadCount(count);
+
+      return count;
+    } catch (error) {
+      if (isOfflineFailure(error)) {
+        final cached = await cache?.getUnreadCount();
+
+        if (cached != null) {
+          return cached;
+        }
+      }
+
+      rethrow;
+    }
+  }
+
+  int _parseCount(dynamic data) {
     if (data is Map<String, dynamic>) {
       final count = data['count'];
 
@@ -54,12 +95,18 @@ class NotificationRepository {
     await _api.put(
       '/notifications/$id/read',
     );
+
+    final cache = await resolveCache(_cache);
+    await cache?.markNotificationRead(id);
   }
 
   Future<void> markAllAsRead() async {
     await _api.put(
       '/notifications/read-all',
     );
+
+    final cache = await resolveCache(_cache);
+    await cache?.markAllNotificationsRead();
   }
 
   /// Register (or refresh) this device's FCM token for the signed-in user.

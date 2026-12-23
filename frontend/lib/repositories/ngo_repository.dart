@@ -1,22 +1,36 @@
+import '../core/errors/app_exception.dart';
+import '../data/cache/local_cache.dart';
 import '../models/ngo_model.dart';
 import '../models/ngo_stats_model.dart';
 import '../services/api_service.dart';
 
 class NgoRepository {
   final ApiService _api;
+  final CacheLookup? _cache;
 
-  NgoRepository(this._api);
+  NgoRepository(this._api, {CacheLookup? cache}) : _cache = cache;
 
   Future<NgoModel?> getMyProfile() async {
+    final cache = await resolveCache(_cache);
+
     try {
       final response = await _api.get(
         '/ngos/me',
       );
 
-      return NgoModel.fromJson(
-        _unwrapMap(response),
-      );
-    } catch (_) {
+      final raw = _unwrapMap(response);
+      await cache?.cacheNgoProfile(raw.isEmpty ? null : raw);
+
+      return NgoModel.fromJson(raw);
+    } catch (error) {
+      if (isOfflineFailure(error)) {
+        final cached = await cache?.getNgoProfile();
+
+        if (cached != null) {
+          return cached;
+        }
+      }
+
       return null;
     }
   }
@@ -46,19 +60,36 @@ class NgoRepository {
       },
     );
 
-    return NgoModel.fromJson(
-      _unwrapMap(response),
-    );
+    final raw = _unwrapMap(response);
+    final cache = await resolveCache(_cache);
+    await cache?.cacheNgoProfile(raw.isEmpty ? null : raw);
+
+    return NgoModel.fromJson(raw);
   }
 
   Future<NgoStatsModel> getMyStats() async {
-    final response = await _api.get(
-      '/ngos/me/stats',
-    );
+    final cache = await resolveCache(_cache);
 
-    return NgoStatsModel.fromJson(
-      _unwrapMap(response),
-    );
+    try {
+      final response = await _api.get(
+        '/ngos/me/stats',
+      );
+
+      final raw = _unwrapMap(response);
+      await cache?.cacheNgoStats(raw.isEmpty ? null : raw);
+
+      return NgoStatsModel.fromJson(raw);
+    } catch (error) {
+      if (isOfflineFailure(error)) {
+        final cached = await cache?.getNgoStats();
+
+        if (cached != null) {
+          return cached;
+        }
+      }
+
+      rethrow;
+    }
   }
 
   Map<String, dynamic> _unwrapMap(

@@ -1,3 +1,5 @@
+import '../core/errors/app_exception.dart';
+import '../data/cache/local_cache.dart';
 import '../models/donor_model.dart';
 import '../models/donor_stats_model.dart';
 import '../models/ngo_model.dart';
@@ -5,29 +7,56 @@ import '../services/api_service.dart';
 
 class ProfileRepository {
   final ApiService _api;
+  final CacheLookup? _cache;
 
-  ProfileRepository(this._api);
+  ProfileRepository(this._api, {CacheLookup? cache}) : _cache = cache;
 
   Future<DonorModel?> getMyDonorProfile() async {
+    final cache = await resolveCache(_cache);
+
     try {
       final response =
       await _api.get('/donors/me');
 
-      return DonorModel.fromJson(
-        _unwrapMap(response),
-      );
-    } catch (_) {
+      final raw = _unwrapMap(response);
+      await cache?.cacheDonorProfile(raw.isEmpty ? null : raw);
+
+      return DonorModel.fromJson(raw);
+    } catch (error) {
+      if (isOfflineFailure(error)) {
+        final cached = await cache?.getDonorProfile();
+
+        if (cached != null) {
+          return cached;
+        }
+      }
+
       return null;
     }
   }
 
   Future<DonorStatsModel> getMyDonorStats() async {
-    final response =
-    await _api.get('/donors/me/stats');
+    final cache = await resolveCache(_cache);
 
-    return DonorStatsModel.fromJson(
-      _unwrapMap(response),
-    );
+    try {
+      final response =
+      await _api.get('/donors/me/stats');
+
+      final raw = _unwrapMap(response);
+      await cache?.cacheDonorStats(raw.isEmpty ? null : raw);
+
+      return DonorStatsModel.fromJson(raw);
+    } catch (error) {
+      if (isOfflineFailure(error)) {
+        final cached = await cache?.getDonorStats();
+
+        if (cached != null) {
+          return cached;
+        }
+      }
+
+      rethrow;
+    }
   }
 
   Future<DonorModel> updateDonorProfile({
@@ -53,20 +82,33 @@ class ProfileRepository {
       },
     );
 
-    return DonorModel.fromJson(
-      _unwrapMap(response),
-    );
+    final raw = _unwrapMap(response);
+    final cache = await resolveCache(_cache);
+    await cache?.cacheDonorProfile(raw.isEmpty ? null : raw);
+
+    return DonorModel.fromJson(raw);
   }
 
   Future<NgoModel?> getMyNgoProfile() async {
+    final cache = await resolveCache(_cache);
+
     try {
       final response =
       await _api.get('/ngos/me');
 
-      return NgoModel.fromJson(
-        _unwrapMap(response),
-      );
-    } catch (_) {
+      final raw = _unwrapMap(response);
+      await cache?.cacheNgoProfile(raw.isEmpty ? null : raw);
+
+      return NgoModel.fromJson(raw);
+    } catch (error) {
+      if (isOfflineFailure(error)) {
+        final cached = await cache?.getNgoProfile();
+
+        if (cached != null) {
+          return cached;
+        }
+      }
+
       return null;
     }
   }
@@ -95,9 +137,11 @@ class ProfileRepository {
       },
     );
 
-    return DonorModel.fromJson(
-      _unwrapMap(response),
-    );
+    final raw = _unwrapMap(response);
+    final cache = await resolveCache(_cache);
+    await cache?.cacheDonorProfile(raw.isEmpty ? null : raw);
+
+    return DonorModel.fromJson(raw);
   }
 
   Future<NgoModel> createNgoProfile({
@@ -117,16 +161,16 @@ class ProfileRepository {
         'address': address,
         'contactPerson': contactPerson,
         'serviceArea': serviceArea,
-        if (latitude != null)
-          'latitude': latitude,
-        if (longitude != null)
-          'longitude': longitude,
+        if (latitude != null) 'latitude': latitude,
+        if (longitude != null) 'longitude': longitude,
       },
     );
 
-    return NgoModel.fromJson(
-      _unwrapMap(response),
-    );
+    final raw = _unwrapMap(response);
+    final cache = await resolveCache(_cache);
+    await cache?.cacheNgoProfile(raw.isEmpty ? null : raw);
+
+    return NgoModel.fromJson(raw);
   }
 
   Map<String, dynamic> _unwrapMap(

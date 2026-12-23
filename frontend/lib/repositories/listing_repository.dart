@@ -1,24 +1,50 @@
-import 'package:image_picker/image_picker.dart';
+﻿import 'package:image_picker/image_picker.dart';
 
+import '../core/errors/app_exception.dart';
+import '../data/cache/local_cache.dart';
 import '../models/listing_model.dart';
 import '../services/api_service.dart';
 
 class ListingRepository {
   final ApiService _api;
+  final CacheLookup? _cache;
 
-  ListingRepository(this._api);
+  ListingRepository(this._api, {CacheLookup? cache}) : _cache = cache;
+
+  Future<LocalCache?> _openCache() => resolveCache(_cache);
 
   Future<List<ListingModel>> getListings({
     Map<String, String>? filters,
   }) async {
-    final response = await _api.get(
-      '/listings',
-      queryParameters: filters,
-    );
+    final cache = await _openCache();
 
-    return _extractList(response)
-        .map(ListingModel.fromJson)
-        .toList();
+    try {
+      final response = await _api.get(
+        '/listings',
+        queryParameters: filters,
+      );
+
+      final raw = _extractList(response);
+
+      if (filters == null || filters.isEmpty) {
+        await cache?.replaceAvailableListings(raw);
+      }
+
+      return raw.map(ListingModel.fromJson).toList();
+    } catch (error) {
+      if (isOfflineFailure(error)) {
+        final cached = await cache?.getAvailableListings(
+          category: filters?['category'],
+          status: filters?['status'],
+        );
+
+        if (cached != null) {
+          return cached;
+        }
+      }
+
+      rethrow;
+    }
   }
 
   /// Listings that belong to the signed-in donor, across every status.
@@ -26,17 +52,35 @@ class ListingRepository {
     int page = 0,
     int size = 50,
   }) async {
-    final response = await _api.get(
-      '/listings/mine',
-      queryParameters: {
-        'page': page.toString(),
-        'size': size.toString(),
-      },
-    );
+    final cache = await _openCache();
 
-    return _extractList(response)
-        .map(ListingModel.fromJson)
-        .toList();
+    try {
+      final response = await _api.get(
+        '/listings/mine',
+        queryParameters: {
+          'page': page.toString(),
+          'size': size.toString(),
+        },
+      );
+
+      final raw = _extractList(response);
+
+      if (page == 0) {
+        await cache?.replaceMyListings(raw);
+      }
+
+      return raw.map(ListingModel.fromJson).toList();
+    } catch (error) {
+      if (isOfflineFailure(error) && page == 0) {
+        final cached = await cache?.getMyListings();
+
+        if (cached != null) {
+          return cached;
+        }
+      }
+
+      rethrow;
+    }
   }
 
   Future<List<ListingModel>> getNearbyListings({
@@ -44,28 +88,72 @@ class ListingRepository {
     required double longitude,
     double distanceMeters = 5000,
   }) async {
-    final response = await _api.get(
-      '/listings/nearby',
-      queryParameters: {
-        'lat': latitude.toString(),
-        'lng': longitude.toString(),
-        'distance': distanceMeters.toString(),
-        'page': '0',
-        'size': '20',
-      },
-    );
+    final cache = await _openCache();
 
-    return _extractList(response)
-        .map(ListingModel.fromJson)
-        .toList();
+    try {
+      final response = await _api.get(
+        '/listings/nearby',
+        queryParameters: {
+          'lat': latitude.toString(),
+          'lng': longitude.toString(),
+          'distance': distanceMeters.toString(),
+          'page': '0',
+          'size': '20',
+        },
+      );
+
+      final raw = _extractList(response);
+
+      await cache?.replaceNearbyListings(
+        raw,
+        query: NearbyQuery(
+          latitude: latitude,
+          longitude: longitude,
+          distanceMeters: distanceMeters,
+        ),
+      );
+
+      return raw.map(ListingModel.fromJson).toList();
+    } catch (error) {
+      if (isOfflineFailure(error)) {
+        final cached = await cache?.getNearbyListings(
+          latitude: latitude,
+          longitude: longitude,
+          distanceMeters: distanceMeters,
+        );
+
+        if (cached != null) {
+          return cached;
+        }
+      }
+
+      rethrow;
+    }
   }
 
   Future<ListingModel> getListing(String id) async {
-    final response = await _api.get('/listings/$id');
+    final cache = await _openCache();
 
-    return ListingModel.fromJson(
-      _extractMap(response),
-    );
+    try {
+      final response = await _api.get('/listings/$id');
+      final raw = _extractOptionalMap(response);
+
+      if (raw != null) {
+        await cache?.updateListing(raw);
+      }
+
+      return ListingModel.fromJson(raw ?? {});
+    } catch (error) {
+      if (isOfflineFailure(error)) {
+        final cached = await cache?.getListing(id);
+
+        if (cached != null) {
+          return cached;
+        }
+      }
+
+      rethrow;
+    }
   }
 
   Future<ListingModel> createListing({
@@ -102,23 +190,38 @@ class ListingRepository {
       },
     );
 
-    return ListingModel.fromJson(
-      _extractMap(response),
-    );
+    final raw = _extractOptionalMap(response);
+
+    if (raw != null) {
+      final cache = await _openCache();
+      await cache?.upsertMineListing(raw);
+    }
+
+    return ListingModel.fromJson(raw ?? {});
   }
 
   Future<void> updateListing(
       String id, {
         required Map<String, dynamic> body,
       }) async {
-    await _api.put(
+    final response = await _api.put(
       '/listings/$id',
       body: body,
     );
+
+    final raw = _extractOptionalMap(response);
+
+    if (raw != null) {
+      final cache = await _openCache();
+      await cache?.updateListing(raw);
+    }
   }
 
   Future<void> deleteListing(String id) async {
     await _api.delete('/listings/$id');
+
+    final cache = await _openCache();
+    await cache?.removeListing(id);
   }
 
   Future<String?> uploadImage(
@@ -162,6 +265,13 @@ class ListingRepository {
     }
 
     return [];
+  }
+
+  Map<String, dynamic>? _extractOptionalMap(
+      dynamic response,
+      ) {
+    final map = _extractMap(response);
+    return map.isEmpty ? null : map;
   }
 
   Map<String, dynamic> _extractMap(

@@ -10,6 +10,7 @@ class ClaimModel {
   final String? donorResponse;
   final DateTime? completedAt;
   final DateTime? createdAt;
+  final DateTime? updatedAt;
 
   // Donor
   final String? donorId;
@@ -44,6 +45,7 @@ class ClaimModel {
     this.donorResponse,
     this.completedAt,
     this.createdAt,
+    this.updatedAt,
 
     this.donorId,
     this.donorOrgName,
@@ -90,6 +92,9 @@ class ClaimModel {
 
       createdAt:
       _dateTime(json['createdAt']),
+
+      updatedAt:
+      _dateTime(json['updatedAt']),
 
       // Donor
       donorId:

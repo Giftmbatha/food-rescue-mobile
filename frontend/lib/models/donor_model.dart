@@ -9,6 +9,7 @@ class DonorModel {
   final double? latitude;
   final double? longitude;
   final double? ratingAvg;
+  final DateTime? updatedAt;
 
   const DonorModel({
     this.id,
@@ -21,6 +22,7 @@ class DonorModel {
     this.latitude,
     this.longitude,
     this.ratingAvg,
+    this.updatedAt,
   });
 
   factory DonorModel.fromJson(
@@ -38,7 +40,16 @@ class DonorModel {
       latitude: _double(json['latitude']),
       longitude: _double(json['longitude']),
       ratingAvg: _double(json['ratingAvg']),
+      updatedAt: _dateTime(json['updatedAt']),
     );
+  }
+
+  static DateTime? _dateTime(dynamic value) {
+    if (value == null) {
+      return null;
+    }
+
+    return DateTime.tryParse(value.toString());
   }
 
   static double? _double(dynamic value) {
