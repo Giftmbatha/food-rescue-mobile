@@ -4,6 +4,7 @@ class UserModel {
   final String? fullName;
   final String? role;
   final String? phone;
+  final DateTime? updatedAt;
 
   const UserModel({
     this.id,
@@ -11,6 +12,7 @@ class UserModel {
     this.fullName,
     this.role,
     this.phone,
+    this.updatedAt,
   });
 
   factory UserModel.fromJson(
@@ -22,6 +24,9 @@ class UserModel {
       fullName: json['fullName']?.toString(),
       role: json['role']?.toString().toUpperCase(),
       phone: json['phone']?.toString(),
+      updatedAt: json['updatedAt'] == null
+          ? null
+          : DateTime.tryParse(json['updatedAt'].toString()),
     );
   }
 
@@ -32,6 +37,7 @@ class UserModel {
       'fullName': fullName,
       'role': role,
       'phone': phone,
+      if (updatedAt != null) 'updatedAt': updatedAt!.toIso8601String(),
     };
   }
 }

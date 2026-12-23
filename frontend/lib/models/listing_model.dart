@@ -20,6 +20,7 @@ class ListingModel {
   final String? pickupNotes;
   final bool allowPartialClaims;
   final DateTime? createdAt;
+  final DateTime? updatedAt;
   final int claimCount;
 
   const ListingModel({
@@ -42,6 +43,7 @@ class ListingModel {
     this.pickupNotes,
     required this.allowPartialClaims,
     this.createdAt,
+    this.updatedAt,
     required this.claimCount,
   });
 
@@ -115,6 +117,13 @@ class ListingModel {
           ? null
           : DateTime.tryParse(
         json['createdAt'].toString(),
+      ),
+
+      updatedAt:
+      json['updatedAt'] == null
+          ? null
+          : DateTime.tryParse(
+        json['updatedAt'].toString(),
       ),
 
       claimCount:

@@ -13,6 +13,7 @@ class NgoModel {
   final int? totalClaims;
   final int? totalPickupsCompleted;
   final double? totalKgReceived;
+  final DateTime? updatedAt;
 
   const NgoModel({
     this.id,
@@ -29,6 +30,7 @@ class NgoModel {
     this.totalClaims,
     this.totalPickupsCompleted,
     this.totalKgReceived,
+    this.updatedAt,
   });
 
   factory NgoModel.fromJson(
@@ -53,7 +55,16 @@ class NgoModel {
       _int(json['totalPickupsCompleted']),
       totalKgReceived:
       _double(json['totalKgReceived']),
+      updatedAt: _dateTime(json['updatedAt']),
     );
+  }
+
+  static DateTime? _dateTime(dynamic value) {
+    if (value == null) {
+      return null;
+    }
+
+    return DateTime.tryParse(value.toString());
   }
 
   static double? _double(dynamic value) {

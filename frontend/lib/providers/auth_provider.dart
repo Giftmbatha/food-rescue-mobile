@@ -8,6 +8,7 @@ import '../models/user_model.dart';
 import '../repositories/auth_repository.dart';
 import '../repositories/profile_repository.dart';
 import '../services/api_service.dart';
+import 'cache_provider.dart';
 import 'push_notification_provider.dart';
 
 part 'auth_provider.g.dart';
@@ -77,7 +78,25 @@ class Auth extends _$Auth {
       _sessionSubscription?.cancel();
     });
 
-    return _restoreSession();
+    final restored = await _restoreSession();
+    _syncCacheUser(restored.isAuthenticated ? restored.user : null);
+
+    return restored;
+  }
+
+  /// Opens (or closes) the encrypted offline cache for [user]. Failures are
+  /// ignored here so a cache problem never blocks sign-in.
+  void _syncCacheUser(UserModel? user) {
+    unawaited(_setCacheUser(user?.id));
+  }
+
+  Future<void> _setCacheUser(String? userId) async {
+    try {
+      await ref.read(localCacheServiceProvider).setActiveUser(userId);
+    } catch (_) {
+      // Cache unavailable (for example missing secure storage); fall back to
+      // network-only reads.
+    }
   }
 
   void _handleSessionExpired() {
@@ -86,6 +105,8 @@ class Auth extends _$Auth {
     if (_isRestoring || !ref.mounted) {
       return;
     }
+
+    _syncCacheUser(null);
 
     state = const AsyncData(
       AuthState(
@@ -149,6 +170,8 @@ class Auth extends _$Auth {
       final user = UserModel.fromJson(userJson);
       final hasProfile = await _checkProfile(user.role);
 
+      _syncCacheUser(user);
+
       state = AsyncData(
         AuthState(
           status:
@@ -207,6 +230,8 @@ class Auth extends _$Auth {
       final user = UserModel.fromJson(userJson);
 
       final hasProfile = await _checkProfile(user.role);
+
+      _syncCacheUser(user);
 
       state = AsyncData(
         AuthState(
@@ -300,6 +325,10 @@ class Auth extends _$Auth {
 
       final refreshed = await _restoreSession();
 
+      _syncCacheUser(
+        refreshed.isAuthenticated ? refreshed.user : null,
+      );
+
       state = AsyncData(refreshed);
 
       return refreshed.hasOrganizationProfile;
@@ -328,6 +357,7 @@ class Auth extends _$Auth {
       await _authRepository.logout();
     } finally {
       push.onSignedOut();
+      _syncCacheUser(null);
       // Local logout must always succeed, even if the repository throws,
       // so the router can send the user back to the login screen.
       state = const AsyncData(

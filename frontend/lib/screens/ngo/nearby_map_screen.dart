@@ -7,6 +7,7 @@ import 'package:latlong2/latlong.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/geo_utils.dart';
 import '../../models/listing_model.dart';
+import '../../providers/connectivity_provider.dart';
 import '../../providers/listing_provider.dart';
 import '../../providers/location_provider.dart';
 import '../../providers/ngo_provider.dart';
@@ -31,6 +32,8 @@ class _NearbyMapScreenState
 
   bool _locating = true;
   bool _usingFallback = false;
+  bool _offline = false;
+  int _tileErrors = 0;
   LocationFailureReason? _fallbackReason;
   LocationResult? _location;
   double _radiusMeters = _defaultRadiusMeters;
@@ -52,6 +55,8 @@ class _NearbyMapScreenState
   Future<void> _locate() async {
     setState(() {
       _locating = true;
+      _offline = false;
+      _tileErrors = 0;
       _selected = null;
       _usingFallback = false;
       _fallbackReason = null;
@@ -86,7 +91,48 @@ class _NearbyMapScreenState
       _locating = false;
     });
 
+    if (result.hasPosition) {
+      await _refreshConnectivity();
+    }
+
     _moveTo(result);
+  }
+
+  Future<void> _refreshConnectivity() async {
+    final connected =
+        await ref.read(connectivityServiceProvider).hasConnection();
+
+    if (!mounted) {
+      return;
+    }
+
+    final offline = !connected;
+
+    if (_offline == offline) {
+      return;
+    }
+
+    setState(() {
+      _offline = offline;
+      if (!offline) {
+        _tileErrors = 0;
+      }
+    });
+  }
+
+  /// Switch to the cached-list fallback when OSM tiles cannot be fetched
+  /// (for example connected to Wi-Fi with no internet access).
+  void _handleTileError() {
+    _tileErrors++;
+
+    if (!mounted || _offline || _tileErrors < 2) {
+      return;
+    }
+
+    setState(() {
+      _offline = true;
+      _selected = null;
+    });
   }
 
   Future<LocationResult?> _organisationLocation() async {
@@ -112,7 +158,9 @@ class _NearbyMapScreenState
     }
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) {
+      // The map widget is not mounted while the offline list fallback is
+      // shown, so only move the camera when the map is on screen.
+      if (!mounted || _offline) {
         return;
       }
 
@@ -254,6 +302,15 @@ class _NearbyMapScreenState
         )
         .toList();
 
+    if (_offline) {
+      return _buildOfflineBody(
+        context,
+        location,
+        nearbyAsync,
+        withCoordinates,
+      );
+    }
+
     final hasStatusBanner =
         _usingFallback || location.fromLastKnown;
 
@@ -280,6 +337,7 @@ class _NearbyMapScreenState
                   'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
               userAgentPackageName:
                   'com.example.food_rescue_mobile',
+              errorTileCallback: (_, __, ___) => _handleTileError(),
             ),
             MarkerLayer(
               markers: [
@@ -370,6 +428,245 @@ class _NearbyMapScreenState
             ),
           ),
       ],
+    );
+  }
+
+  Widget _buildOfflineBody(
+    BuildContext context,
+    LocationResult location,
+    AsyncValue<List<ListingModel>> nearbyAsync,
+    List<ListingModel> listings,
+  ) {
+    final sorted = List<ListingModel>.of(listings)
+      ..sort((a, b) {
+        final distanceA = distanceInMeters(
+          fromLatitude: location.latitude!,
+          fromLongitude: location.longitude!,
+          toLatitude: a.pickupLatitude!,
+          toLongitude: a.pickupLongitude!,
+        );
+        final distanceB = distanceInMeters(
+          fromLatitude: location.latitude!,
+          fromLongitude: location.longitude!,
+          toLatitude: b.pickupLatitude!,
+          toLongitude: b.pickupLongitude!,
+        );
+        return distanceA.compareTo(distanceB);
+      });
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+          child: _buildRadiusBar(),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+          child: _bannerCard(
+            background: AppColors.warningSoft,
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.cloud_off_outlined,
+                  size: 20,
+                  color: AppColors.amber,
+                ),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Map unavailable offline',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.ink,
+                        ),
+                      ),
+                      SizedBox(height: 2),
+                      Text(
+                        'Showing cached donations nearby.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          height: 1.35,
+                          color: AppColors.ink,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                TextButton(
+                  onPressed: _refresh,
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.amber,
+                    textStyle: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  child: const Text('Retry'),
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (nearbyAsync.isLoading)
+          const Padding(
+            padding: EdgeInsets.only(top: 8),
+            child: LinearProgressIndicator(minHeight: 3),
+          ),
+        if (nearbyAsync.hasError)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+            child: _buildErrorBanner(
+              context,
+              nearbyAsync.error!,
+            ),
+          ),
+        Expanded(
+          child: sorted.isEmpty
+              ? _buildOfflineEmpty()
+              : ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
+                  itemCount: sorted.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 10),
+                  itemBuilder: (context, index) {
+                    return _buildOfflineListingTile(
+                      context,
+                      sorted[index],
+                      location,
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildOfflineEmpty() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.cloud_off_rounded,
+              size: 40,
+              color: AppColors.muted,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'No cached donations with a pickup location within '
+              '${(_radiusMeters / 1000).round()} km. '
+              'Reconnect and refresh to save nearby donations, or try a '
+              'wider radius.',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 13,
+                height: 1.45,
+                color: AppColors.muted,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildOfflineListingTile(
+    BuildContext context,
+    ListingModel listing,
+    LocationResult location,
+  ) {
+    return Material(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () {
+          context.push(
+            '/ngo/discover/listing/${listing.id}',
+            extra: listing,
+          );
+        },
+        child: Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: AppColors.outline),
+          ),
+          child: Row(
+            children: [
+              ListingImage(
+                imageUrls: listing.imageUrls,
+                width: 62,
+                height: 62,
+                borderRadius: 12,
+                cacheWidth: 124,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      listing.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.2,
+                        color: AppColors.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      '${listing.quantityKg} kg • '
+                      '${_formatCategory(listing.category)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.muted,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.near_me_outlined,
+                          size: 14,
+                          color: AppColors.brandGreen,
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            _distanceLabel(listing, location),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.brandGreen,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(
+                Icons.chevron_right_rounded,
+                color: AppColors.muted,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 

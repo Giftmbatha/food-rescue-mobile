@@ -1,6 +1,10 @@
+import 'dart:io' show Platform;
+
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../core/theme/app_colors.dart';
+import '../services/media_cache_service.dart';
 
 /// Shared image widget for food listings.
 ///
@@ -8,6 +12,9 @@ import '../core/theme/app_colors.dart';
 /// - no image available -> neutral placeholder
 /// - image loading -> progress indicator
 /// - image failed -> error icon
+///
+/// Remote images are cached on disk by [MediaCache], so previously viewed
+/// listing photos stay visible while offline.
 class ListingImage extends StatelessWidget {
   final List<String> imageUrls;
   final int index;
@@ -52,37 +59,72 @@ class ListingImage extends StatelessWidget {
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(borderRadius),
-      child: Image.network(
-        url,
-        width: width,
-        height: height,
-        fit: fit,
-        cacheWidth: cacheWidth?.round(),
-        loadingBuilder: (context, child, progress) {
-          if (progress == null) {
-            return child;
-          }
+      // Widget tests run in a fake-async zone where the disk cache's file I/O
+      // never completes, so they use the in-memory image loader instead.
+      child: Platform.environment['FLUTTER_TEST'] == 'true'
+          ? _networkImage(url)
+          : CachedNetworkImage(
+              imageUrl: url,
+              cacheManager: MediaCache.instance,
+              width: width,
+              height: height,
+              fit: fit,
+              memCacheWidth: cacheWidth?.round(),
+              fadeInDuration: const Duration(milliseconds: 200),
+              fadeOutDuration: const Duration(milliseconds: 200),
+              progressIndicatorBuilder: (_, __, progress) {
+                final total = progress.totalSize;
 
-          final total = progress.expectedTotalBytes;
-
-          return _frame(
-            child: Center(
-              child: SizedBox(
-                width: 22,
-                height: 22,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
+                return _loading(
                   value: total != null && total > 0
-                      ? progress.cumulativeBytesLoaded / total
+                      ? progress.downloaded / total
                       : null,
-                ),
-              ),
+                );
+              },
+              errorWidget: (_, __, ___) {
+                return _placeholder(showError: true);
+              },
             ),
-          );
-        },
-        errorBuilder: (_, __, ___) {
-          return _placeholder(showError: true);
-        },
+    );
+  }
+
+  Widget _networkImage(String url) {
+    return Image.network(
+      url,
+      width: width,
+      height: height,
+      fit: fit,
+      cacheWidth: cacheWidth?.round(),
+      loadingBuilder: (context, child, progress) {
+        if (progress == null) {
+          return child;
+        }
+
+        final total = progress.expectedTotalBytes;
+
+        return _loading(
+          value: total != null && total > 0
+              ? progress.cumulativeBytesLoaded / total
+              : null,
+        );
+      },
+      errorBuilder: (_, __, ___) {
+        return _placeholder(showError: true);
+      },
+    );
+  }
+
+  Widget _loading({double? value}) {
+    return _frame(
+      child: Center(
+        child: SizedBox(
+          width: 22,
+          height: 22,
+          child: CircularProgressIndicator(
+            strokeWidth: 2,
+            value: value,
+          ),
+        ),
       ),
     );
   }

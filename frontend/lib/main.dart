@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/theme/app_theme.dart';
 import 'providers/auth_provider.dart';
 import 'providers/push_notification_provider.dart';
+import 'providers/sync_repository_provider.dart';
 import 'router.dart';
 import 'screens/splash/splash_screen.dart';
 import 'services/push_notification_service.dart';
@@ -61,6 +62,8 @@ class _FoodRescueAppState extends ConsumerState<FoodRescueApp>
     final push = ref.read(pushNotificationServiceProvider);
     if (auth.isAuthenticated && auth.user != null) {
       unawaited(push.onSignedIn(role: auth.user!.role));
+      // Best-effort full snapshot refresh so the read cache is ready offline.
+      unawaited(ref.read(syncRepositoryProvider).refreshCache());
     } else if (auth.status == AuthStatus.unauthenticated) {
       push.onSignedOut();
     }
@@ -82,6 +85,10 @@ class _FoodRescueAppState extends ConsumerState<FoodRescueApp>
       // Re-validate the session (and refresh the access token) when the app
       // comes back from the background.
       ref.read(authProvider.notifier).refreshSessionOnResume();
+
+      if (ref.read(isAuthenticatedProvider)) {
+        unawaited(ref.read(syncRepositoryProvider).refreshCache());
+      }
     }
   }
 
