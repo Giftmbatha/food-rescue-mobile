@@ -5,6 +5,7 @@ import com.foodrescue.Backend.entity.FoodCategory;
 import com.foodrescue.Backend.entity.ListingStatus;
 import com.foodrescue.Backend.entity.User;
 import com.foodrescue.Backend.service.ClaimService;
+import com.foodrescue.Backend.service.IdempotencyService;
 import com.foodrescue.Backend.security.CurrentUser;
 import com.foodrescue.Backend.service.CurrentUserService;
 import com.foodrescue.Backend.service.ListingService;
@@ -16,11 +17,13 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDateTime;
 import java.util.UUID;
 
 @RestController
@@ -32,6 +35,7 @@ public class ListingController {
     private final ListingService listingService;
     private final CurrentUserService currentUserService;
     private final ClaimService claimService;
+    private final IdempotencyService idempotencyService;
 
     /**
      * Create a new listing — DONOR only.
@@ -42,11 +46,18 @@ public class ListingController {
     @PostMapping
     @PreAuthorize("hasRole('DONOR')")
     public ResponseEntity<ListingResponseDto> createListing(
+            @RequestHeader(value = IdempotencyService.HEADER, required = false) String idempotencyKey,
             @Valid @RequestBody ListingRequestDto dto) {
 
         log.info("Creating listing: {}", dto.getTitle());
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(listingService.createListing(dto));
+        ListingResponseDto created = idempotencyService.execute(
+                idempotencyKey,
+                "POST /listings",
+                dto,
+                HttpStatus.CREATED.value(),
+                ListingResponseDto.class,
+                () -> listingService.createListing(dto));
+        return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
     /**
@@ -124,11 +135,20 @@ public class ListingController {
     // Update listing status
     @PutMapping("/{id}/status")
     @PreAuthorize("hasRole('DONOR')")
-    public ResponseEntity<ApiResponse<ListingResponseDto>> updateStatus(@PathVariable UUID id, @RequestParam ListingStatus status) {
+    public ResponseEntity<ApiResponse<ListingResponseDto>> updateStatus(
+            @PathVariable UUID id,
+            @RequestParam ListingStatus status,
+            @RequestHeader(value = IdempotencyService.HEADER, required = false) String idempotencyKey) {
 
         log.info("Status update for listing {}: {}", id, status);
 
-        ListingResponseDto updated = listingService.updateStatus(id, status);
+        ListingResponseDto updated = idempotencyService.execute(
+                idempotencyKey,
+                "PUT /listings/" + id + "/status",
+                status.name(),
+                HttpStatus.OK.value(),
+                ListingResponseDto.class,
+                () -> listingService.updateStatus(id, status));
 
         return ResponseEntity.ok(ApiResponse.success(updated));
     }
@@ -138,17 +158,35 @@ public class ListingController {
     @PreAuthorize("hasRole('DONOR')")
     public ResponseEntity<ListingResponseDto> updateListing(
             @PathVariable UUID id,
+            @RequestHeader(value = IdempotencyService.HEADER, required = false) String idempotencyKey,
             @Valid @RequestBody ListingRequestDto dto) {
 
         log.info("Updating listing: {}", id);
-        return ResponseEntity.ok(listingService.updateListing(id, dto));
+        ListingResponseDto updated = idempotencyService.execute(
+                idempotencyKey,
+                "PUT /listings/" + id,
+                dto,
+                HttpStatus.OK.value(),
+                ListingResponseDto.class,
+                () -> listingService.updateListing(id, dto));
+        return ResponseEntity.ok(updated);
     }
 
     // Delete listing
     @DeleteMapping("/{id}")
     @PreAuthorize("hasRole('DONOR')")
-    public ResponseEntity<Void> deleteListing(@PathVariable UUID id) {
-        listingService.deleteListing(id);
+    public ResponseEntity<Void> deleteListing(
+            @PathVariable UUID id,
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime expectedUpdatedAt,
+            @RequestHeader(value = IdempotencyService.HEADER, required = false) String idempotencyKey) {
+
+        idempotencyService.executeVoid(
+                idempotencyKey,
+                "DELETE /listings/" + id,
+                expectedUpdatedAt == null ? null : expectedUpdatedAt.toString(),
+                HttpStatus.NO_CONTENT.value(),
+                () -> listingService.deleteListing(id, expectedUpdatedAt));
         return ResponseEntity.noContent().build();
     }
     /**
@@ -161,13 +199,20 @@ public class ListingController {
     @PreAuthorize("hasRole('NGO')")
     public ResponseEntity<ClaimResponseDto> claimListing(
             @PathVariable UUID id,
+            @RequestHeader(value = IdempotencyService.HEADER, required = false) String idempotencyKey,
             @Valid @RequestBody ClaimRequestDto dto) {
 
         // Override listingId in DTO with path variable for safety
         dto.setListingId(id);
 
         log.info("NGO claiming listing: {}", id);
-        ClaimResponseDto response = claimService.createClaim(dto);
+        ClaimResponseDto response = idempotencyService.execute(
+                idempotencyKey,
+                "POST /listings/" + id + "/claim",
+                dto,
+                HttpStatus.CREATED.value(),
+                ClaimResponseDto.class,
+                () -> claimService.createClaim(dto));
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 }

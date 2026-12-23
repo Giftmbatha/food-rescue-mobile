@@ -26,6 +26,7 @@ public class ClaimResponseDto {
     private String donorResponse;
     private LocalDateTime completedAt;
     private LocalDateTime createdAt;
+    private LocalDateTime updatedAt;
 
     // NGO
     private UUID ngoId;

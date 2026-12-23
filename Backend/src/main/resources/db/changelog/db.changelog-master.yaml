@@ -21,3 +21,5 @@ databaseChangeLog:
       file: db/changes/009-password-reset.yaml
   - include:
       file: db/changes/010-device-tokens.yaml
+  - include:
+      file: db/changes/011-sync.yaml

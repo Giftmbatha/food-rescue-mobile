@@ -2,6 +2,7 @@ package com.foodrescue.Backend.controller;
 
 import com.foodrescue.Backend.dto.RatingRequestDto;
 import com.foodrescue.Backend.dto.RatingResponseDto;
+import com.foodrescue.Backend.service.IdempotencyService;
 import com.foodrescue.Backend.service.RatingService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -30,14 +31,22 @@ import java.util.UUID;
 public class RatingController {
 
     private final RatingService ratingService;
+    private final IdempotencyService idempotencyService;
 
     @PostMapping
     @PreAuthorize("hasAnyRole('DONOR', 'NGO')")
     public ResponseEntity<RatingResponseDto> createRating(
+            @RequestHeader(value = IdempotencyService.HEADER, required = false) String idempotencyKey,
             @Valid @RequestBody RatingRequestDto dto) {
 
         log.info("Creating rating for claim: {}", dto.getClaimId());
-        RatingResponseDto response = ratingService.rateClaim(dto);
+        RatingResponseDto response = idempotencyService.execute(
+                idempotencyKey,
+                "POST /ratings",
+                dto,
+                HttpStatus.CREATED.value(),
+                RatingResponseDto.class,
+                () -> ratingService.rateClaim(dto));
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 

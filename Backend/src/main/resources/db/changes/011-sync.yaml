@@ -1,0 +1,86 @@
+databaseChangeLog:
+  - changeSet:
+      id: 011-1
+      author: foodrescue-team
+      comment: Add notification updated_at and idempotency keys for offline sync
+      changes:
+        - addColumn:
+            tableName: notifications
+            columns:
+              - column:
+                  name: updated_at
+                  type: TIMESTAMP
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+        - sql:
+            sql: >
+              UPDATE notifications
+              SET updated_at = COALESCE(read_at, created_at, CURRENT_TIMESTAMP);
+        - createTable:
+            tableName: idempotency_keys
+            columns:
+              - column:
+                  name: id
+                  type: UUID
+                  defaultValueComputed: gen_random_uuid()
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: user_id
+                  type: UUID
+                  constraints:
+                    nullable: false
+              - column:
+                  name: idempotency_key
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: request_fingerprint
+                  type: VARCHAR(64)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: response_status
+                  type: INTEGER
+                  constraints:
+                    nullable: false
+              - column:
+                  name: response_body
+                  type: TEXT
+              - column:
+                  name: created_at
+                  type: TIMESTAMP
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: expires_at
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            constraintName: fk_idempotency_keys_user
+            baseTableName: idempotency_keys
+            baseColumnNames: user_id
+            referencedTableName: users
+            referencedColumnNames: id
+            onDelete: CASCADE
+        - addUniqueConstraint:
+            tableName: idempotency_keys
+            columnNames: user_id, idempotency_key
+            constraintName: uq_idempotency_keys_user_key
+        - createIndex:
+            tableName: idempotency_keys
+            indexName: idx_idempotency_keys_expires_at
+            columns:
+              - column:
+                  name: expires_at
+      rollback:
+        - dropTable:
+            tableName: idempotency_keys
+        - dropColumn:
+            tableName: notifications
+            columnName: updated_at

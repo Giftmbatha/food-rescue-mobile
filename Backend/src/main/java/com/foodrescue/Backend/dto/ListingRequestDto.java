@@ -55,4 +55,10 @@ public class ListingRequestDto {
 
     // captions aligned with images by index
     private List<String> imageCaptions;
+
+    /**
+     * Optimistic concurrency token required when updating a listing.
+     * Must match the listing's current {@code updatedAt}; ignored on create.
+     */
+    private LocalDateTime expectedUpdatedAt;
 }
