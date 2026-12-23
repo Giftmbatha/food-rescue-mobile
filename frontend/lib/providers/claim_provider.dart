@@ -4,12 +4,14 @@ import '../models/claim_model.dart';
 import '../repositories/claim_repository.dart';
 import '../services/api_service.dart';
 import 'cache_provider.dart';
+import 'outbox_provider.dart';
 
 final claimRepositoryProvider =
 Provider<ClaimRepository>((ref) {
   return ClaimRepository(
     ApiService(),
     cache: ref.watch(cacheLookupProvider),
+    outbox: ref.watch(outboxServiceProvider),
   );
 });
 

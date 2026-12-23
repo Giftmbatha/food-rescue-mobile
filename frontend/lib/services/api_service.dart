@@ -59,33 +59,39 @@ class ApiService {
   Future<dynamic> post(
     String endpoint, {
     Map<String, dynamic>? body,
+    String? idempotencyKey,
   }) {
     return _request(
       'POST',
       endpoint,
       body: body,
+      idempotencyKey: idempotencyKey,
     );
   }
 
   Future<dynamic> put(
     String endpoint, {
     Map<String, dynamic>? body,
+    String? idempotencyKey,
   }) {
     return _request(
       'PUT',
       endpoint,
       body: body,
+      idempotencyKey: idempotencyKey,
     );
   }
 
   Future<dynamic> delete(
     String endpoint, {
     Map<String, String>? queryParameters,
+    String? idempotencyKey,
   }) {
     return _request(
       'DELETE',
       endpoint,
       queryParameters: queryParameters,
+      idempotencyKey: idempotencyKey,
     );
   }
 
@@ -94,6 +100,7 @@ class ApiService {
     String filePath, {
     String? mimeType,
     Map<String, String>? extraFields,
+    String? idempotencyKey,
   }) async {
     final uri = Uri.parse(
       '${AppConfig.baseUrl}$endpoint',
@@ -107,6 +114,7 @@ class ApiService {
       token: token,
       mimeType: mimeType,
       extraFields: extraFields,
+      idempotencyKey: idempotencyKey,
     );
 
     if (response.statusCode == 401) {
@@ -121,6 +129,7 @@ class ApiService {
           token: await _tokens.accessToken,
           mimeType: mimeType,
           extraFields: extraFields,
+          idempotencyKey: idempotencyKey,
         );
       }
     }
@@ -133,6 +142,7 @@ class ApiService {
     String endpoint, {
     Map<String, dynamic>? body,
     Map<String, String>? queryParameters,
+    String? idempotencyKey,
     bool canRetry = true,
   }) async {
     final uri = Uri.parse(
@@ -148,6 +158,7 @@ class ApiService {
       uri,
       token: token,
       body: body,
+      idempotencyKey: idempotencyKey,
     );
 
     if (response.statusCode == 401 &&
@@ -164,6 +175,7 @@ class ApiService {
           endpoint,
           body: body,
           queryParameters: queryParameters,
+          idempotencyKey: idempotencyKey,
           canRetry: false,
         );
       }
@@ -177,6 +189,7 @@ class ApiService {
     Uri uri, {
     String? token,
     Map<String, dynamic>? body,
+    String? idempotencyKey,
   }) async {
     final headers = <String, String>{
       'Accept': 'application/json',
@@ -185,6 +198,10 @@ class ApiService {
 
     if (token != null && token.isNotEmpty) {
       headers['Authorization'] = 'Bearer $token';
+    }
+
+    if (idempotencyKey != null && idempotencyKey.isNotEmpty) {
+      headers['Idempotency-Key'] = idempotencyKey;
     }
 
     try {
@@ -243,11 +260,16 @@ class ApiService {
     String? token,
     String? mimeType,
     Map<String, String>? extraFields,
+    String? idempotencyKey,
   }) async {
     final request = http.MultipartRequest('POST', uri);
 
     if (token != null && token.isNotEmpty) {
       request.headers['Authorization'] = 'Bearer $token';
+    }
+
+    if (idempotencyKey != null && idempotencyKey.isNotEmpty) {
+      request.headers['Idempotency-Key'] = idempotencyKey;
     }
 
     final detectedMime = mimeType ?? _mimeTypeFromPath(filePath);

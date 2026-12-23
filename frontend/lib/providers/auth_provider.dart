@@ -9,6 +9,7 @@ import '../repositories/auth_repository.dart';
 import '../repositories/profile_repository.dart';
 import '../services/api_service.dart';
 import 'cache_provider.dart';
+import 'outbox_provider.dart';
 import 'push_notification_provider.dart';
 
 part 'auth_provider.g.dart';
@@ -96,6 +97,12 @@ class Auth extends _$Auth {
     } catch (_) {
       // Cache unavailable (for example missing secure storage); fall back to
       // network-only reads.
+    }
+
+    if (userId != null && ref.mounted) {
+      // Sign-in/session restore opens this user's encrypted cache; drain any
+      // writes that were queued offline for the same account.
+      unawaited(ref.read(syncCoordinatorProvider).sync(force: true));
     }
   }
 

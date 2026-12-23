@@ -5,11 +5,13 @@ import '../models/ngo_stats_model.dart';
 import '../repositories/ngo_repository.dart';
 import '../services/api_service.dart';
 import 'cache_provider.dart';
+import 'outbox_provider.dart';
 
 final ngoRepositoryProvider = Provider<NgoRepository>((ref) {
   return NgoRepository(
     ApiService(),
     cache: ref.watch(cacheLookupProvider),
+    outbox: ref.watch(outboxServiceProvider),
   );
 });
 

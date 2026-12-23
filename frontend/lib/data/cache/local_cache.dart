@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 
 import '../../core/utils/geo_utils.dart';
+import '../../core/utils/id_generator.dart';
 import '../../models/claim_model.dart';
 import '../../models/donor_model.dart';
 import '../../models/donor_stats_model.dart';
@@ -10,6 +11,7 @@ import '../../models/listing_model.dart';
 import '../../models/ngo_model.dart';
 import '../../models/ngo_stats_model.dart';
 import '../../models/notification_model.dart';
+import '../../models/outbox_model.dart';
 import '../../models/sync_snapshot_model.dart';
 import '../../models/user_model.dart';
 import 'app_database.dart';
@@ -134,9 +136,10 @@ class LocalCache {
   /// Replace every cached dataset with the contents of [snapshot].
   ///
   /// The whole replacement runs in one transaction so the cache never mixes
-  /// two server states. When [nearby] is omitted the previously cached nearby
-  /// bucket is left untouched (snapshot requests without coordinates do not
-  /// carry a nearby list).
+  /// two server states. When [nearby] is omitted (snapshot requests without
+  /// coordinates do not carry a nearby list) any previously cached nearby
+  /// bucket and its metadata are removed so stale nearby listings cannot leak
+  /// into offline results.
   Future<void> applySnapshot(
     SyncSnapshotModel snapshot, {
     NearbyQuery? nearby,
@@ -173,6 +176,14 @@ class LocalCache {
           _nearbyDistanceKey,
           nearby.distanceMeters.toString(),
         );
+      } else {
+        await (_db.delete(_db.cachedListings)
+              ..where((t) => t.bucket.equals(nearbyBucket)))
+            .go();
+        await _setMeta(_nearbyLatitudeKey, null);
+        await _setMeta(_nearbyLongitudeKey, null);
+        await _setMeta(_nearbyDistanceKey, null);
+        await _setMeta(_nearbyCachedAtKey, null);
       }
 
       await _replaceClaimsInTransaction(_asMapList(raw['claims']));
@@ -291,6 +302,10 @@ class LocalCache {
       await _updateExistingListingRows(
         raw,
         buckets: const [availableBucket, nearbyBucket],
+      );
+      await _setMeta(
+        _mineCachedAtKey,
+        DateTime.now().toUtc().toIso8601String(),
       );
     });
   }
@@ -411,9 +426,19 @@ class LocalCache {
           ))
         .get();
 
+    // Deterministic precedence: the location-specific nearby bucket wins over
+    // the general available bucket when the same listing exists in both.
+    final orderedRows = rows.toList()
+      ..sort((a, b) {
+        if (a.bucket == b.bucket) {
+          return a.id.compareTo(b.id);
+        }
+        return a.bucket == availableBucket ? -1 : 1;
+      });
+
     final byId = <String, ListingModel>{};
 
-    for (final row in rows) {
+    for (final row in orderedRows) {
       final listing = _listingFromRow(row);
 
       if (listing == null) continue;
@@ -437,21 +462,23 @@ class LocalCache {
       }
     }
 
+    final distanceById = <String, double>{
+      for (final listing in byId.values)
+        listing.id: distanceInMeters(
+          fromLatitude: latitude,
+          fromLongitude: longitude,
+          toLatitude: listing.pickupLatitude!,
+          toLongitude: listing.pickupLongitude!,
+        ),
+    };
+
     final listings = byId.values.toList()
       ..sort((a, b) {
-        final distanceA = distanceInMeters(
-          fromLatitude: latitude,
-          fromLongitude: longitude,
-          toLatitude: a.pickupLatitude!,
-          toLongitude: a.pickupLongitude!,
-        );
-        final distanceB = distanceInMeters(
-          fromLatitude: latitude,
-          fromLongitude: longitude,
-          toLatitude: b.pickupLatitude!,
-          toLongitude: b.pickupLongitude!,
-        );
-        return distanceA.compareTo(distanceB);
+        final byDistance = distanceById[a.id]!.compareTo(distanceById[b.id]!);
+        if (byDistance != 0) {
+          return byDistance;
+        }
+        return a.id.compareTo(b.id);
       });
 
     return listings.take(50).toList();
@@ -495,14 +522,12 @@ class LocalCache {
             _claimRow(raw),
           );
 
-      // If the full claim list was already cached, refresh its timestamp so
-      // metadata reflects the latest local write.
-      if (await _getMeta(_claimsCachedAtKey) != null) {
-        await _setMeta(
-          _claimsCachedAtKey,
-          DateTime.now().toUtc().toIso8601String(),
-        );
-      }
+      // Warm the claim list cache even when only a single claim has been seen
+      // (for example an offline claim created before the list was fetched).
+      await _setMeta(
+        _claimsCachedAtKey,
+        DateTime.now().toUtc().toIso8601String(),
+      );
     });
   }
 
@@ -738,6 +763,505 @@ class LocalCache {
   }
 
   // ---------------------------------------------------------------------
+  // Optimistic patch helpers used by the offline outbox
+  // ---------------------------------------------------------------------
+
+  /// Merge [patch] into every cached copy of listing [id].
+  ///
+  /// The server's `updatedAt` is preserved by default so optimistic edits do
+  /// not fabricate a concurrency token: a later queued edit still sends the
+  /// last server-issued `expectedUpdatedAt`.
+  Future<void> patchListing(
+    String id,
+    Map<String, dynamic> patch, {
+    bool preserveUpdatedAt = true,
+  }) async {
+    final rows = await (_db.select(_db.cachedListings)
+          ..where((t) => t.id.equals(id)))
+        .get();
+
+    if (rows.isEmpty) {
+      return;
+    }
+
+    await _db.transaction(() async {
+      for (final row in rows) {
+        final existing = _decodeMap(row.payload) ?? <String, dynamic>{};
+        final previousUpdatedAt = existing['updatedAt'];
+        final merged = <String, dynamic>{
+          ...existing,
+          ...patch,
+          'id': id,
+        };
+        merged.remove('expectedUpdatedAt');
+
+        if (preserveUpdatedAt) {
+          if (previousUpdatedAt == null) {
+            merged.remove('updatedAt');
+          } else {
+            merged['updatedAt'] = previousUpdatedAt;
+          }
+        }
+
+        await _upsertListingRow(row.bucket, merged);
+      }
+
+      if (rows.any((row) => row.bucket == mineBucket)) {
+        await _setMeta(
+          _mineCachedAtKey,
+          DateTime.now().toUtc().toIso8601String(),
+        );
+      }
+    });
+  }
+
+  /// Merge [patch] into a cached claim payload and its status column.
+  Future<void> patchClaim(String id, Map<String, dynamic> patch) async {
+    final row = await (_db.select(_db.cachedClaims)
+          ..where((t) => t.id.equals(id)))
+        .getSingleOrNull();
+
+    if (row == null) {
+      return;
+    }
+
+    final existing = _decodeMap(row.payload) ?? <String, dynamic>{};
+    final merged = <String, dynamic>{
+      ...existing,
+      ...patch,
+      'id': id,
+    };
+
+    await _db.transaction(() async {
+      await _db.into(_db.cachedClaims).insertOnConflictUpdate(
+            _claimRow(merged),
+          );
+      await _setMeta(
+        _claimsCachedAtKey,
+        DateTime.now().toUtc().toIso8601String(),
+      );
+    });
+  }
+
+  Future<void> removeClaim(String id) async {
+    await (_db.delete(_db.cachedClaims)..where((t) => t.id.equals(id))).go();
+  }
+
+  /// Merge [patch] into a cached profile payload, creating the row if needed.
+  Future<void> patchCachedProfile(
+    String kind,
+    Map<String, dynamic> patch,
+  ) async {
+    final row = await (_db.select(_db.cachedProfiles)
+          ..where((t) => t.kind.equals(kind)))
+        .getSingleOrNull();
+
+    final existing = row?.payload == null
+        ? <String, dynamic>{}
+        : (_decodeMap(row!.payload!) ?? <String, dynamic>{});
+    final merged = <String, dynamic>{
+      ...existing,
+      ...patch,
+    };
+
+    final metaKey = switch (kind) {
+      donorProfileKind => _donorProfileCachedAtKey,
+      donorStatsKind => _donorStatsCachedAtKey,
+      ngoProfileKind => _ngoProfileCachedAtKey,
+      ngoStatsKind => _ngoStatsCachedAtKey,
+      userKind => _userCachedAtKey,
+      _ => _donorProfileCachedAtKey,
+    };
+
+    await _db.transaction(() async {
+      await _db.into(_db.cachedProfiles).insertOnConflictUpdate(
+            CachedProfilesCompanion(
+              kind: Value(kind),
+              payload: Value(jsonEncode(merged)),
+              updatedAt: Value(_micros(merged['updatedAt'])),
+            ),
+          );
+      await _setMeta(metaKey, DateTime.now().toUtc().toIso8601String());
+    });
+  }
+
+  // ---------------------------------------------------------------------
+  // Outbox (durable offline write queue)
+  // ---------------------------------------------------------------------
+
+  Future<OutboxItem> enqueueOutbox({
+    required String operation,
+    String? entityId,
+    String? tempId,
+    required String label,
+    required Map<String, dynamic> payload,
+    required String idempotencyKey,
+    DateTime? enqueuedAt,
+  }) async {
+    final now = (enqueuedAt ?? DateTime.now()).toUtc();
+    final id = generateUuidV4();
+
+    await _db.transaction(() async {
+      final last = await (_db.select(_db.outboxQueueRows)
+            ..orderBy([(t) => OrderingTerm.desc(t.position)])
+            ..limit(1))
+          .getSingleOrNull();
+      final position = (last?.position ?? 0) + 1;
+
+      await _db.into(_db.outboxQueueRows).insert(
+            OutboxQueueRowsCompanion.insert(
+              id: id,
+              position: position,
+              operation: operation,
+              entityId: Value(entityId),
+              tempId: Value(tempId),
+              label: label,
+              payload: jsonEncode(payload),
+              idempotencyKey: idempotencyKey,
+              status: const Value(OutboxStatus.pending),
+              attempts: const Value(0),
+              createdAt: now.microsecondsSinceEpoch,
+              updatedAt: now.microsecondsSinceEpoch,
+            ),
+          );
+    });
+
+    return OutboxItem(
+      id: id,
+      operation: operation,
+      entityId: entityId,
+      tempId: tempId,
+      label: label,
+      payload: payload,
+      idempotencyKey: idempotencyKey,
+      status: OutboxStatus.pending,
+      attempts: 0,
+      createdAt: now,
+      updatedAt: now,
+    );
+  }
+
+  Future<List<OutboxItem>> getOutboxItems() async {
+    final rows = await (_db.select(_db.outboxQueueRows)
+          ..orderBy([(t) => OrderingTerm.asc(t.position)]))
+        .get();
+
+    return rows.map(_outboxItemFromRow).toList();
+  }
+
+  Future<OutboxItem?> getOutboxItem(String id) async {
+    final row = await (_db.select(_db.outboxQueueRows)
+          ..where((t) => t.id.equals(id)))
+        .getSingleOrNull();
+
+    return row == null ? null : _outboxItemFromRow(row);
+  }
+
+  Future<void> saveOutboxItem(OutboxItem item) async {
+    await (_db.update(_db.outboxQueueRows)
+          ..where((t) => t.id.equals(item.id)))
+        .write(
+      OutboxQueueRowsCompanion(
+        operation: Value(item.operation),
+        entityId: Value(item.entityId),
+        tempId: Value(item.tempId),
+        label: Value(item.label),
+        payload: Value(jsonEncode(item.payload)),
+        idempotencyKey: Value(item.idempotencyKey),
+        status: Value(item.status),
+        attempts: Value(item.attempts),
+        lastError: Value(item.lastError),
+        errorCode: Value(item.errorCode),
+        conflictPayload: Value(
+          item.conflictPayload == null
+              ? null
+              : jsonEncode(item.conflictPayload),
+        ),
+        updatedAt: Value(item.updatedAt.toUtc().microsecondsSinceEpoch),
+        attemptedAt: Value(item.attemptedAt?.toUtc().microsecondsSinceEpoch),
+        nextAttemptAt: Value(
+          item.nextAttemptAt?.toUtc().microsecondsSinceEpoch,
+        ),
+      ),
+    );
+  }
+
+  Future<void> updateOutboxPayload(
+    String id,
+    Map<String, dynamic> payload, {
+    DateTime? updatedAt,
+  }) async {
+    await (_db.update(_db.outboxQueueRows)
+          ..where((t) => t.id.equals(id)))
+        .write(
+      OutboxQueueRowsCompanion(
+        payload: Value(jsonEncode(payload)),
+        updatedAt: Value(
+          (updatedAt ?? DateTime.now()).toUtc().microsecondsSinceEpoch,
+        ),
+      ),
+    );
+  }
+
+  Future<OutboxItem?> markOutboxSyncing(
+    String id, {
+    DateTime? at,
+  }) async {
+    final item = await getOutboxItem(id);
+    if (item == null) return null;
+
+    final now = (at ?? DateTime.now()).toUtc();
+    final updated = item.copyWith(
+      status: OutboxStatus.syncing,
+      attempts: item.attempts + 1,
+      attemptedAt: now,
+      updatedAt: now,
+      clearError: true,
+      clearConflict: true,
+      clearNextAttemptAt: true,
+    );
+    await saveOutboxItem(updated);
+    return updated;
+  }
+
+  Future<void> markOutboxPending(
+    String id, {
+    String? error,
+    String? errorCode,
+    DateTime? nextAttemptAt,
+    DateTime? at,
+  }) async {
+    final item = await getOutboxItem(id);
+    if (item == null) return;
+
+    final now = (at ?? DateTime.now()).toUtc();
+    final updated = item.copyWith(
+      status: OutboxStatus.pending,
+      lastError: error,
+      errorCode: errorCode,
+      clearError: error == null && errorCode == null,
+      clearConflict: true,
+      nextAttemptAt: nextAttemptAt?.toUtc(),
+      clearNextAttemptAt: nextAttemptAt == null,
+      updatedAt: now,
+    );
+    await saveOutboxItem(updated);
+  }
+
+  Future<void> markOutboxFailed(
+    String id, {
+    required String error,
+    String? errorCode,
+    Map<String, dynamic>? conflictPayload,
+    DateTime? at,
+  }) async {
+    final item = await getOutboxItem(id);
+    if (item == null) return;
+
+    final now = (at ?? DateTime.now()).toUtc();
+    final updated = item.copyWith(
+      status: OutboxStatus.failed,
+      lastError: error,
+      errorCode: errorCode,
+      conflictPayload: conflictPayload,
+      clearConflict: conflictPayload == null,
+      clearNextAttemptAt: true,
+      updatedAt: now,
+    );
+    await saveOutboxItem(updated);
+  }
+
+  Future<void> retryOutboxItem(String id, {DateTime? at}) async {
+    final item = await getOutboxItem(id);
+    if (item == null) return;
+
+    final now = (at ?? DateTime.now()).toUtc();
+
+    // A stale-conflict or failed-precondition retry should pick up the latest
+    // server timestamp instead of replaying the rejected one. Clearing it
+    // makes the coordinator resolve the current value (via 428) and retry.
+    var payload = item.payload;
+    final resetPrecondition = item.isConflict ||
+        item.errorCode == OutboxErrorCode.preconditionRequired ||
+        item.preconditionRetried;
+    if (resetPrecondition) {
+      payload = _stripPrecondition(payload);
+    }
+
+    final updated = item.copyWith(
+      status: OutboxStatus.pending,
+      payload: payload,
+      attempts: 0,
+      clearError: true,
+      clearConflict: true,
+      clearNextAttemptAt: true,
+      updatedAt: now,
+    );
+    await saveOutboxItem(updated);
+  }
+
+  Map<String, dynamic> _stripPrecondition(Map<String, dynamic> payload) {
+    final copy = _decodeMap(jsonEncode(payload)) ?? <String, dynamic>{};
+    copy.remove('preconditionRetried');
+
+    final body = _asMap(copy['body']);
+    if (body != null) {
+      body.remove('expectedUpdatedAt');
+      copy['body'] = body;
+    }
+
+    final query = _asMap(copy['query']);
+    if (query != null) {
+      query.remove('expectedUpdatedAt');
+      copy['query'] = query;
+    }
+
+    return copy;
+  }
+
+  Future<void> removeOutboxItem(String id) async {
+    await (_db.delete(_db.outboxQueueRows)..where((t) => t.id.equals(id)))
+        .go();
+  }
+
+  Future<void> clearOutbox() async {
+    await _db.delete(_db.outboxQueueRows).go();
+  }
+
+  /// Any row left in `syncing` was interrupted by a crash/force-quit.
+  Future<void> resetSyncingOutboxToPending() async {
+    final rows = await (_db.select(_db.outboxQueueRows)
+          ..where((t) => t.status.equals(OutboxStatus.syncing)))
+        .get();
+
+    if (rows.isEmpty) return;
+
+    final now = DateTime.now().toUtc();
+    await _db.transaction(() async {
+      for (final row in rows) {
+        await (_db.update(_db.outboxQueueRows)
+              ..where((t) => t.id.equals(row.id)))
+            .write(
+          OutboxQueueRowsCompanion(
+            status: const Value(OutboxStatus.pending),
+            updatedAt: Value(now.microsecondsSinceEpoch),
+          ),
+        );
+      }
+    });
+  }
+
+  /// Replace every exact occurrence of [oldId] in queued entity ids and
+  /// payloads with [newId] after a local temp id has been reconciled with the
+  /// server-assigned id.
+  Future<void> remapOutboxReferences(String oldId, String newId) async {
+    if (oldId == newId) return;
+
+    final rows = await _db.select(_db.outboxQueueRows).get();
+    if (rows.isEmpty) return;
+
+    final now = DateTime.now().toUtc().microsecondsSinceEpoch;
+
+    await _db.transaction(() async {
+      for (final row in rows) {
+        final payload = _decodeMap(row.payload) ?? <String, dynamic>{};
+        final replaced = _replaceExactString(payload, oldId, newId);
+        final newEntityId =
+            row.entityId == oldId ? newId : row.entityId;
+        final newTempId = row.tempId == oldId ? newId : row.tempId;
+        final payloadChanged =
+            jsonEncode(replaced) != row.payload;
+
+        if (newEntityId == row.entityId &&
+            newTempId == row.tempId &&
+            !payloadChanged) {
+          continue;
+        }
+
+        await (_db.update(_db.outboxQueueRows)
+              ..where((t) => t.id.equals(row.id)))
+            .write(
+          OutboxQueueRowsCompanion(
+            entityId: Value(newEntityId),
+            tempId: Value(newTempId),
+            payload: Value(jsonEncode(replaced)),
+            updatedAt: Value(now),
+          ),
+        );
+      }
+    });
+  }
+
+  /// After an offline-created listing gets its server id, queued edits and
+  /// deletes against the temp id can immediately send the server timestamp.
+  Future<void> setListingExpectedUpdatedAtForPending(
+    String listingId,
+    String updatedAt,
+  ) async {
+    final rows = await (_db.select(_db.outboxQueueRows)
+          ..where(
+            (t) =>
+                t.entityId.equals(listingId) &
+                t.status.equals(OutboxStatus.pending),
+          ))
+        .get();
+
+    final now = DateTime.now().toUtc().microsecondsSinceEpoch;
+
+    await _db.transaction(() async {
+      for (final row in rows) {
+        final payload = _decodeMap(row.payload) ?? <String, dynamic>{};
+
+        if (row.operation == OutboxOperation.listingUpdate) {
+          final body = _asMap(payload['body']) ?? <String, dynamic>{};
+          body['expectedUpdatedAt'] = updatedAt;
+          payload['body'] = body;
+        } else if (row.operation == OutboxOperation.listingDelete) {
+          final query = _asMap(payload['query']) ?? <String, dynamic>{};
+          query['expectedUpdatedAt'] = updatedAt;
+          payload['query'] = query;
+        } else {
+          continue;
+        }
+
+        // A fresh timestamp from a prior successful write deserves its own
+        // single 428 retry if another device races us.
+        payload.remove('preconditionRetried');
+
+        await (_db.update(_db.outboxQueueRows)
+              ..where((t) => t.id.equals(row.id)))
+            .write(
+          OutboxQueueRowsCompanion(
+            payload: Value(jsonEncode(payload)),
+            updatedAt: Value(now),
+          ),
+        );
+      }
+    });
+  }
+
+  /// Update cached claims that referenced a temp listing id.
+  Future<void> remapCachedListingReferences(
+    String oldId,
+    String newId,
+  ) async {
+    if (oldId == newId) return;
+
+    final rows = await _db.select(_db.cachedClaims).get();
+    await _db.transaction(() async {
+      for (final row in rows) {
+        if (!row.payload.contains('"$oldId"')) continue;
+        final payload = _decodeMap(row.payload);
+        if (payload == null) continue;
+        final replaced = _replaceExactString(payload, oldId, newId);
+        await _db.into(_db.cachedClaims).insertOnConflictUpdate(
+              _claimRow(replaced),
+            );
+      }
+    });
+  }
+
+  // ---------------------------------------------------------------------
   // Metadata and maintenance
   // ---------------------------------------------------------------------
 
@@ -797,6 +1321,7 @@ class LocalCache {
       await _db.delete(_db.cachedNotifications).go();
       await _db.delete(_db.cachedProfiles).go();
       await _db.delete(_db.syncMetadataRows).go();
+      await _db.delete(_db.outboxQueueRows).go();
     });
   }
 
@@ -1030,6 +1555,69 @@ class LocalCache {
       createdAt: Value(_micros(raw['createdAt'])),
       updatedAt: Value(_micros(raw['updatedAt'])),
     );
+  }
+
+  OutboxItem _outboxItemFromRow(OutboxQueueRow row) {
+    return OutboxItem(
+      id: row.id,
+      operation: row.operation,
+      entityId: row.entityId,
+      tempId: row.tempId,
+      label: row.label,
+      payload: _decodeMap(row.payload) ?? <String, dynamic>{},
+      idempotencyKey: row.idempotencyKey,
+      status: row.status,
+      attempts: row.attempts,
+      lastError: row.lastError,
+      errorCode: row.errorCode,
+      conflictPayload: row.conflictPayload == null
+          ? null
+          : _decodeMap(row.conflictPayload!),
+      createdAt: DateTime.fromMicrosecondsSinceEpoch(
+        row.createdAt,
+        isUtc: true,
+      ),
+      updatedAt: DateTime.fromMicrosecondsSinceEpoch(
+        row.updatedAt,
+        isUtc: true,
+      ),
+      attemptedAt: row.attemptedAt == null
+          ? null
+          : DateTime.fromMicrosecondsSinceEpoch(
+              row.attemptedAt!,
+              isUtc: true,
+            ),
+      nextAttemptAt: row.nextAttemptAt == null
+          ? null
+          : DateTime.fromMicrosecondsSinceEpoch(
+              row.nextAttemptAt!,
+              isUtc: true,
+            ),
+    );
+  }
+
+  static dynamic _replaceExactString(
+    dynamic value,
+    String oldValue,
+    String newValue,
+  ) {
+    if (value is String) {
+      return value == oldValue ? newValue : value;
+    }
+    if (value is Map) {
+      return value.map(
+        (key, item) => MapEntry(
+          key.toString(),
+          _replaceExactString(item, oldValue, newValue),
+        ),
+      );
+    }
+    if (value is List) {
+      return value
+          .map((item) => _replaceExactString(item, oldValue, newValue))
+          .toList();
+    }
+    return value;
   }
 
   ListingModel? _listingFromRow(CachedListing row) {

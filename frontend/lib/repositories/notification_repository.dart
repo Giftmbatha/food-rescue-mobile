@@ -1,13 +1,21 @@
 import '../core/errors/app_exception.dart';
+import '../core/utils/id_generator.dart';
 import '../data/cache/local_cache.dart';
 import '../models/notification_model.dart';
 import '../services/api_service.dart';
+import '../services/outbox_service.dart';
 
 class NotificationRepository {
   final ApiService _api;
   final CacheLookup? _cache;
+  final OutboxService? _outbox;
 
-  NotificationRepository(this._api, {CacheLookup? cache}) : _cache = cache;
+  NotificationRepository(
+    this._api, {
+    CacheLookup? cache,
+    OutboxService? outbox,
+  })  : _cache = cache,
+        _outbox = outbox;
 
   Future<List<NotificationModel>>
       getNotifications() async {
@@ -92,21 +100,67 @@ class NotificationRepository {
   Future<void> markAsRead(
     String id,
   ) async {
-    await _api.put(
-      '/notifications/$id/read',
-    );
+    final idempotencyKey = generateUuidV4();
 
-    final cache = await resolveCache(_cache);
-    await cache?.markNotificationRead(id);
+    try {
+      final response = await _api.put(
+        '/notifications/$id/read',
+        idempotencyKey: idempotencyKey,
+      );
+
+      final cache = await resolveCache(_cache);
+      final raw = _unwrap(response);
+      if (raw is Map<String, dynamic> && raw['id'] != null) {
+        await cache?.upsertNotification(raw);
+      } else {
+        await cache?.markNotificationRead(id);
+      }
+    } catch (error) {
+      if (!isOfflineFailure(error)) {
+        rethrow;
+      }
+
+      final cache = await resolveCache(_cache);
+      final outbox = _outbox;
+      if (cache == null || outbox == null) {
+        rethrow;
+      }
+
+      await outbox.queueNotificationRead(
+        cache: cache,
+        idempotencyKey: idempotencyKey,
+        id: id,
+      );
+    }
   }
 
   Future<void> markAllAsRead() async {
-    await _api.put(
-      '/notifications/read-all',
-    );
+    final idempotencyKey = generateUuidV4();
 
-    final cache = await resolveCache(_cache);
-    await cache?.markAllNotificationsRead();
+    try {
+      await _api.put(
+        '/notifications/read-all',
+        idempotencyKey: idempotencyKey,
+      );
+
+      final cache = await resolveCache(_cache);
+      await cache?.markAllNotificationsRead();
+    } catch (error) {
+      if (!isOfflineFailure(error)) {
+        rethrow;
+      }
+
+      final cache = await resolveCache(_cache);
+      final outbox = _outbox;
+      if (cache == null || outbox == null) {
+        rethrow;
+      }
+
+      await outbox.queueNotificationReadAll(
+        cache: cache,
+        idempotencyKey: idempotencyKey,
+      );
+    }
   }
 
   /// Register (or refresh) this device's FCM token for the signed-in user.

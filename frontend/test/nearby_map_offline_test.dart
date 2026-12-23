@@ -32,6 +32,9 @@ class _StaticConnectivityService implements ConnectivityService {
 
   @override
   Future<bool> hasConnection() async => connected;
+
+  @override
+  Stream<bool> get onConnectivityChanged => const Stream<bool>.empty();
 }
 
 class _CachedListingRepository extends ListingRepository {

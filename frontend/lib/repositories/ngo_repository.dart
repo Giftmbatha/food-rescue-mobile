@@ -1,14 +1,22 @@
 import '../core/errors/app_exception.dart';
+import '../core/utils/id_generator.dart';
 import '../data/cache/local_cache.dart';
 import '../models/ngo_model.dart';
 import '../models/ngo_stats_model.dart';
 import '../services/api_service.dart';
+import '../services/outbox_service.dart';
 
 class NgoRepository {
   final ApiService _api;
   final CacheLookup? _cache;
+  final OutboxService? _outbox;
 
-  NgoRepository(this._api, {CacheLookup? cache}) : _cache = cache;
+  NgoRepository(
+    this._api, {
+    CacheLookup? cache,
+    OutboxService? outbox,
+  })  : _cache = cache,
+        _outbox = outbox;
 
   Future<NgoModel?> getMyProfile() async {
     final cache = await resolveCache(_cache);
@@ -46,25 +54,48 @@ class NgoRepository {
     double? latitude,
     double? longitude,
   }) async {
-    final response = await _api.put(
-      '/ngos/$id',
-      body: {
-        'orgName': orgName,
-        'regNumber': regNumber,
-        'address': address,
-        'phone': phone,
-        'contactPerson': contactPerson,
-        'serviceArea': serviceArea,
-        'latitude': latitude,
-        'longitude': longitude,
-      },
-    );
+    final idempotencyKey = generateUuidV4();
+    final body = <String, dynamic>{
+      'orgName': orgName,
+      'regNumber': regNumber,
+      'address': address,
+      'phone': phone,
+      'contactPerson': contactPerson,
+      'serviceArea': serviceArea,
+      'latitude': latitude,
+      'longitude': longitude,
+    };
 
-    final raw = _unwrapMap(response);
-    final cache = await resolveCache(_cache);
-    await cache?.cacheNgoProfile(raw.isEmpty ? null : raw);
+    try {
+      final response = await _api.put(
+        '/ngos/$id',
+        body: body,
+        idempotencyKey: idempotencyKey,
+      );
 
-    return NgoModel.fromJson(raw);
+      final raw = _unwrapMap(response);
+      final cache = await resolveCache(_cache);
+      await cache?.cacheNgoProfile(raw.isEmpty ? null : raw);
+
+      return NgoModel.fromJson(raw);
+    } catch (error) {
+      if (!isOfflineFailure(error)) {
+        rethrow;
+      }
+
+      final cache = await resolveCache(_cache);
+      final outbox = _outbox;
+      if (cache == null || outbox == null) {
+        rethrow;
+      }
+
+      return outbox.queueNgoProfileUpdate(
+        cache: cache,
+        idempotencyKey: idempotencyKey,
+        id: id,
+        body: body,
+      );
+    }
   }
 
   Future<NgoStatsModel> getMyStats() async {

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/theme/app_theme.dart';
 import 'providers/auth_provider.dart';
+import 'providers/outbox_provider.dart';
 import 'providers/push_notification_provider.dart';
 import 'providers/sync_repository_provider.dart';
 import 'router.dart';
@@ -47,9 +48,11 @@ class _FoodRescueAppState extends ConsumerState<FoodRescueApp>
 
     // If auth is already resolved when this widget mounts, sync push state.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        _syncPushForAuth(ref.read(authProvider));
-      }
+      if (!mounted) return;
+      // Instantiate the coordinator early so connectivity-restored events
+      // drain the outbox even before the next sign-in/resume.
+      ref.read(syncCoordinatorProvider);
+      _syncPushForAuth(ref.read(authProvider));
     });
   }
 
@@ -62,6 +65,9 @@ class _FoodRescueAppState extends ConsumerState<FoodRescueApp>
     final push = ref.read(pushNotificationServiceProvider);
     if (auth.isAuthenticated && auth.user != null) {
       unawaited(push.onSignedIn(role: auth.user!.role));
+      // Drain offline writes queued by this user before refreshing the
+      // snapshot so optimistic rows are not replaced prematurely.
+      unawaited(ref.read(syncCoordinatorProvider).sync(force: true));
       // Best-effort full snapshot refresh so the read cache is ready offline.
       unawaited(ref.read(syncRepositoryProvider).refreshCache());
     } else if (auth.status == AuthStatus.unauthenticated) {
@@ -87,6 +93,9 @@ class _FoodRescueAppState extends ConsumerState<FoodRescueApp>
       ref.read(authProvider.notifier).refreshSessionOnResume();
 
       if (ref.read(isAuthenticatedProvider)) {
+        // Resume is a sync trigger: retry pending/backed-off writes, then
+        // refresh the read cache.
+        unawaited(ref.read(syncCoordinatorProvider).sync(force: true));
         unawaited(ref.read(syncRepositoryProvider).refreshCache());
       }
     }

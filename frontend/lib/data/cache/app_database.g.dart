@@ -1556,6 +1556,812 @@ class SyncMetadataRowsCompanion extends UpdateCompanion<SyncMetadataRow> {
   }
 }
 
+class $OutboxQueueRowsTable extends OutboxQueueRows
+    with TableInfo<$OutboxQueueRowsTable, OutboxQueueRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $OutboxQueueRowsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+      'id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _positionMeta =
+      const VerificationMeta('position');
+  @override
+  late final GeneratedColumn<int> position = GeneratedColumn<int>(
+      'position', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _operationMeta =
+      const VerificationMeta('operation');
+  @override
+  late final GeneratedColumn<String> operation = GeneratedColumn<String>(
+      'operation', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _entityIdMeta =
+      const VerificationMeta('entityId');
+  @override
+  late final GeneratedColumn<String> entityId = GeneratedColumn<String>(
+      'entity_id', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _tempIdMeta = const VerificationMeta('tempId');
+  @override
+  late final GeneratedColumn<String> tempId = GeneratedColumn<String>(
+      'temp_id', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _labelMeta = const VerificationMeta('label');
+  @override
+  late final GeneratedColumn<String> label = GeneratedColumn<String>(
+      'label', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _payloadMeta =
+      const VerificationMeta('payload');
+  @override
+  late final GeneratedColumn<String> payload = GeneratedColumn<String>(
+      'payload', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _idempotencyKeyMeta =
+      const VerificationMeta('idempotencyKey');
+  @override
+  late final GeneratedColumn<String> idempotencyKey = GeneratedColumn<String>(
+      'idempotency_key', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _statusMeta = const VerificationMeta('status');
+  @override
+  late final GeneratedColumn<String> status = GeneratedColumn<String>(
+      'status', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      defaultValue: const Constant('pending'));
+  static const VerificationMeta _attemptsMeta =
+      const VerificationMeta('attempts');
+  @override
+  late final GeneratedColumn<int> attempts = GeneratedColumn<int>(
+      'attempts', aliasedName, false,
+      type: DriftSqlType.int,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(0));
+  static const VerificationMeta _lastErrorMeta =
+      const VerificationMeta('lastError');
+  @override
+  late final GeneratedColumn<String> lastError = GeneratedColumn<String>(
+      'last_error', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _errorCodeMeta =
+      const VerificationMeta('errorCode');
+  @override
+  late final GeneratedColumn<String> errorCode = GeneratedColumn<String>(
+      'error_code', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _conflictPayloadMeta =
+      const VerificationMeta('conflictPayload');
+  @override
+  late final GeneratedColumn<String> conflictPayload = GeneratedColumn<String>(
+      'conflict_payload', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _createdAtMeta =
+      const VerificationMeta('createdAt');
+  @override
+  late final GeneratedColumn<int> createdAt = GeneratedColumn<int>(
+      'created_at', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _updatedAtMeta =
+      const VerificationMeta('updatedAt');
+  @override
+  late final GeneratedColumn<int> updatedAt = GeneratedColumn<int>(
+      'updated_at', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _attemptedAtMeta =
+      const VerificationMeta('attemptedAt');
+  @override
+  late final GeneratedColumn<int> attemptedAt = GeneratedColumn<int>(
+      'attempted_at', aliasedName, true,
+      type: DriftSqlType.int, requiredDuringInsert: false);
+  static const VerificationMeta _nextAttemptAtMeta =
+      const VerificationMeta('nextAttemptAt');
+  @override
+  late final GeneratedColumn<int> nextAttemptAt = GeneratedColumn<int>(
+      'next_attempt_at', aliasedName, true,
+      type: DriftSqlType.int, requiredDuringInsert: false);
+  @override
+  List<GeneratedColumn> get $columns => [
+        id,
+        position,
+        operation,
+        entityId,
+        tempId,
+        label,
+        payload,
+        idempotencyKey,
+        status,
+        attempts,
+        lastError,
+        errorCode,
+        conflictPayload,
+        createdAt,
+        updatedAt,
+        attemptedAt,
+        nextAttemptAt
+      ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'outbox_queue_rows';
+  @override
+  VerificationContext validateIntegrity(Insertable<OutboxQueueRow> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('position')) {
+      context.handle(_positionMeta,
+          position.isAcceptableOrUnknown(data['position']!, _positionMeta));
+    } else if (isInserting) {
+      context.missing(_positionMeta);
+    }
+    if (data.containsKey('operation')) {
+      context.handle(_operationMeta,
+          operation.isAcceptableOrUnknown(data['operation']!, _operationMeta));
+    } else if (isInserting) {
+      context.missing(_operationMeta);
+    }
+    if (data.containsKey('entity_id')) {
+      context.handle(_entityIdMeta,
+          entityId.isAcceptableOrUnknown(data['entity_id']!, _entityIdMeta));
+    }
+    if (data.containsKey('temp_id')) {
+      context.handle(_tempIdMeta,
+          tempId.isAcceptableOrUnknown(data['temp_id']!, _tempIdMeta));
+    }
+    if (data.containsKey('label')) {
+      context.handle(
+          _labelMeta, label.isAcceptableOrUnknown(data['label']!, _labelMeta));
+    } else if (isInserting) {
+      context.missing(_labelMeta);
+    }
+    if (data.containsKey('payload')) {
+      context.handle(_payloadMeta,
+          payload.isAcceptableOrUnknown(data['payload']!, _payloadMeta));
+    } else if (isInserting) {
+      context.missing(_payloadMeta);
+    }
+    if (data.containsKey('idempotency_key')) {
+      context.handle(
+          _idempotencyKeyMeta,
+          idempotencyKey.isAcceptableOrUnknown(
+              data['idempotency_key']!, _idempotencyKeyMeta));
+    } else if (isInserting) {
+      context.missing(_idempotencyKeyMeta);
+    }
+    if (data.containsKey('status')) {
+      context.handle(_statusMeta,
+          status.isAcceptableOrUnknown(data['status']!, _statusMeta));
+    }
+    if (data.containsKey('attempts')) {
+      context.handle(_attemptsMeta,
+          attempts.isAcceptableOrUnknown(data['attempts']!, _attemptsMeta));
+    }
+    if (data.containsKey('last_error')) {
+      context.handle(_lastErrorMeta,
+          lastError.isAcceptableOrUnknown(data['last_error']!, _lastErrorMeta));
+    }
+    if (data.containsKey('error_code')) {
+      context.handle(_errorCodeMeta,
+          errorCode.isAcceptableOrUnknown(data['error_code']!, _errorCodeMeta));
+    }
+    if (data.containsKey('conflict_payload')) {
+      context.handle(
+          _conflictPayloadMeta,
+          conflictPayload.isAcceptableOrUnknown(
+              data['conflict_payload']!, _conflictPayloadMeta));
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(_createdAtMeta,
+          createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta));
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(_updatedAtMeta,
+          updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta));
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    if (data.containsKey('attempted_at')) {
+      context.handle(
+          _attemptedAtMeta,
+          attemptedAt.isAcceptableOrUnknown(
+              data['attempted_at']!, _attemptedAtMeta));
+    }
+    if (data.containsKey('next_attempt_at')) {
+      context.handle(
+          _nextAttemptAtMeta,
+          nextAttemptAt.isAcceptableOrUnknown(
+              data['next_attempt_at']!, _nextAttemptAtMeta));
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  OutboxQueueRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return OutboxQueueRow(
+      id: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      position: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}position'])!,
+      operation: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}operation'])!,
+      entityId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}entity_id']),
+      tempId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}temp_id']),
+      label: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}label'])!,
+      payload: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}payload'])!,
+      idempotencyKey: attachedDatabase.typeMapping.read(
+          DriftSqlType.string, data['${effectivePrefix}idempotency_key'])!,
+      status: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}status'])!,
+      attempts: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}attempts'])!,
+      lastError: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}last_error']),
+      errorCode: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}error_code']),
+      conflictPayload: attachedDatabase.typeMapping.read(
+          DriftSqlType.string, data['${effectivePrefix}conflict_payload']),
+      createdAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}created_at'])!,
+      updatedAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}updated_at'])!,
+      attemptedAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}attempted_at']),
+      nextAttemptAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}next_attempt_at']),
+    );
+  }
+
+  @override
+  $OutboxQueueRowsTable createAlias(String alias) {
+    return $OutboxQueueRowsTable(attachedDatabase, alias);
+  }
+}
+
+class OutboxQueueRow extends DataClass implements Insertable<OutboxQueueRow> {
+  final String id;
+  final int position;
+  final String operation;
+  final String? entityId;
+  final String? tempId;
+  final String label;
+  final String payload;
+  final String idempotencyKey;
+  final String status;
+  final int attempts;
+  final String? lastError;
+  final String? errorCode;
+  final String? conflictPayload;
+  final int createdAt;
+  final int updatedAt;
+  final int? attemptedAt;
+  final int? nextAttemptAt;
+  const OutboxQueueRow(
+      {required this.id,
+      required this.position,
+      required this.operation,
+      this.entityId,
+      this.tempId,
+      required this.label,
+      required this.payload,
+      required this.idempotencyKey,
+      required this.status,
+      required this.attempts,
+      this.lastError,
+      this.errorCode,
+      this.conflictPayload,
+      required this.createdAt,
+      required this.updatedAt,
+      this.attemptedAt,
+      this.nextAttemptAt});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['position'] = Variable<int>(position);
+    map['operation'] = Variable<String>(operation);
+    if (!nullToAbsent || entityId != null) {
+      map['entity_id'] = Variable<String>(entityId);
+    }
+    if (!nullToAbsent || tempId != null) {
+      map['temp_id'] = Variable<String>(tempId);
+    }
+    map['label'] = Variable<String>(label);
+    map['payload'] = Variable<String>(payload);
+    map['idempotency_key'] = Variable<String>(idempotencyKey);
+    map['status'] = Variable<String>(status);
+    map['attempts'] = Variable<int>(attempts);
+    if (!nullToAbsent || lastError != null) {
+      map['last_error'] = Variable<String>(lastError);
+    }
+    if (!nullToAbsent || errorCode != null) {
+      map['error_code'] = Variable<String>(errorCode);
+    }
+    if (!nullToAbsent || conflictPayload != null) {
+      map['conflict_payload'] = Variable<String>(conflictPayload);
+    }
+    map['created_at'] = Variable<int>(createdAt);
+    map['updated_at'] = Variable<int>(updatedAt);
+    if (!nullToAbsent || attemptedAt != null) {
+      map['attempted_at'] = Variable<int>(attemptedAt);
+    }
+    if (!nullToAbsent || nextAttemptAt != null) {
+      map['next_attempt_at'] = Variable<int>(nextAttemptAt);
+    }
+    return map;
+  }
+
+  OutboxQueueRowsCompanion toCompanion(bool nullToAbsent) {
+    return OutboxQueueRowsCompanion(
+      id: Value(id),
+      position: Value(position),
+      operation: Value(operation),
+      entityId: entityId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(entityId),
+      tempId:
+          tempId == null && nullToAbsent ? const Value.absent() : Value(tempId),
+      label: Value(label),
+      payload: Value(payload),
+      idempotencyKey: Value(idempotencyKey),
+      status: Value(status),
+      attempts: Value(attempts),
+      lastError: lastError == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastError),
+      errorCode: errorCode == null && nullToAbsent
+          ? const Value.absent()
+          : Value(errorCode),
+      conflictPayload: conflictPayload == null && nullToAbsent
+          ? const Value.absent()
+          : Value(conflictPayload),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+      attemptedAt: attemptedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(attemptedAt),
+      nextAttemptAt: nextAttemptAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(nextAttemptAt),
+    );
+  }
+
+  factory OutboxQueueRow.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return OutboxQueueRow(
+      id: serializer.fromJson<String>(json['id']),
+      position: serializer.fromJson<int>(json['position']),
+      operation: serializer.fromJson<String>(json['operation']),
+      entityId: serializer.fromJson<String?>(json['entityId']),
+      tempId: serializer.fromJson<String?>(json['tempId']),
+      label: serializer.fromJson<String>(json['label']),
+      payload: serializer.fromJson<String>(json['payload']),
+      idempotencyKey: serializer.fromJson<String>(json['idempotencyKey']),
+      status: serializer.fromJson<String>(json['status']),
+      attempts: serializer.fromJson<int>(json['attempts']),
+      lastError: serializer.fromJson<String?>(json['lastError']),
+      errorCode: serializer.fromJson<String?>(json['errorCode']),
+      conflictPayload: serializer.fromJson<String?>(json['conflictPayload']),
+      createdAt: serializer.fromJson<int>(json['createdAt']),
+      updatedAt: serializer.fromJson<int>(json['updatedAt']),
+      attemptedAt: serializer.fromJson<int?>(json['attemptedAt']),
+      nextAttemptAt: serializer.fromJson<int?>(json['nextAttemptAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'position': serializer.toJson<int>(position),
+      'operation': serializer.toJson<String>(operation),
+      'entityId': serializer.toJson<String?>(entityId),
+      'tempId': serializer.toJson<String?>(tempId),
+      'label': serializer.toJson<String>(label),
+      'payload': serializer.toJson<String>(payload),
+      'idempotencyKey': serializer.toJson<String>(idempotencyKey),
+      'status': serializer.toJson<String>(status),
+      'attempts': serializer.toJson<int>(attempts),
+      'lastError': serializer.toJson<String?>(lastError),
+      'errorCode': serializer.toJson<String?>(errorCode),
+      'conflictPayload': serializer.toJson<String?>(conflictPayload),
+      'createdAt': serializer.toJson<int>(createdAt),
+      'updatedAt': serializer.toJson<int>(updatedAt),
+      'attemptedAt': serializer.toJson<int?>(attemptedAt),
+      'nextAttemptAt': serializer.toJson<int?>(nextAttemptAt),
+    };
+  }
+
+  OutboxQueueRow copyWith(
+          {String? id,
+          int? position,
+          String? operation,
+          Value<String?> entityId = const Value.absent(),
+          Value<String?> tempId = const Value.absent(),
+          String? label,
+          String? payload,
+          String? idempotencyKey,
+          String? status,
+          int? attempts,
+          Value<String?> lastError = const Value.absent(),
+          Value<String?> errorCode = const Value.absent(),
+          Value<String?> conflictPayload = const Value.absent(),
+          int? createdAt,
+          int? updatedAt,
+          Value<int?> attemptedAt = const Value.absent(),
+          Value<int?> nextAttemptAt = const Value.absent()}) =>
+      OutboxQueueRow(
+        id: id ?? this.id,
+        position: position ?? this.position,
+        operation: operation ?? this.operation,
+        entityId: entityId.present ? entityId.value : this.entityId,
+        tempId: tempId.present ? tempId.value : this.tempId,
+        label: label ?? this.label,
+        payload: payload ?? this.payload,
+        idempotencyKey: idempotencyKey ?? this.idempotencyKey,
+        status: status ?? this.status,
+        attempts: attempts ?? this.attempts,
+        lastError: lastError.present ? lastError.value : this.lastError,
+        errorCode: errorCode.present ? errorCode.value : this.errorCode,
+        conflictPayload: conflictPayload.present
+            ? conflictPayload.value
+            : this.conflictPayload,
+        createdAt: createdAt ?? this.createdAt,
+        updatedAt: updatedAt ?? this.updatedAt,
+        attemptedAt: attemptedAt.present ? attemptedAt.value : this.attemptedAt,
+        nextAttemptAt:
+            nextAttemptAt.present ? nextAttemptAt.value : this.nextAttemptAt,
+      );
+  OutboxQueueRow copyWithCompanion(OutboxQueueRowsCompanion data) {
+    return OutboxQueueRow(
+      id: data.id.present ? data.id.value : this.id,
+      position: data.position.present ? data.position.value : this.position,
+      operation: data.operation.present ? data.operation.value : this.operation,
+      entityId: data.entityId.present ? data.entityId.value : this.entityId,
+      tempId: data.tempId.present ? data.tempId.value : this.tempId,
+      label: data.label.present ? data.label.value : this.label,
+      payload: data.payload.present ? data.payload.value : this.payload,
+      idempotencyKey: data.idempotencyKey.present
+          ? data.idempotencyKey.value
+          : this.idempotencyKey,
+      status: data.status.present ? data.status.value : this.status,
+      attempts: data.attempts.present ? data.attempts.value : this.attempts,
+      lastError: data.lastError.present ? data.lastError.value : this.lastError,
+      errorCode: data.errorCode.present ? data.errorCode.value : this.errorCode,
+      conflictPayload: data.conflictPayload.present
+          ? data.conflictPayload.value
+          : this.conflictPayload,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      attemptedAt:
+          data.attemptedAt.present ? data.attemptedAt.value : this.attemptedAt,
+      nextAttemptAt: data.nextAttemptAt.present
+          ? data.nextAttemptAt.value
+          : this.nextAttemptAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('OutboxQueueRow(')
+          ..write('id: $id, ')
+          ..write('position: $position, ')
+          ..write('operation: $operation, ')
+          ..write('entityId: $entityId, ')
+          ..write('tempId: $tempId, ')
+          ..write('label: $label, ')
+          ..write('payload: $payload, ')
+          ..write('idempotencyKey: $idempotencyKey, ')
+          ..write('status: $status, ')
+          ..write('attempts: $attempts, ')
+          ..write('lastError: $lastError, ')
+          ..write('errorCode: $errorCode, ')
+          ..write('conflictPayload: $conflictPayload, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('attemptedAt: $attemptedAt, ')
+          ..write('nextAttemptAt: $nextAttemptAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+      id,
+      position,
+      operation,
+      entityId,
+      tempId,
+      label,
+      payload,
+      idempotencyKey,
+      status,
+      attempts,
+      lastError,
+      errorCode,
+      conflictPayload,
+      createdAt,
+      updatedAt,
+      attemptedAt,
+      nextAttemptAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is OutboxQueueRow &&
+          other.id == this.id &&
+          other.position == this.position &&
+          other.operation == this.operation &&
+          other.entityId == this.entityId &&
+          other.tempId == this.tempId &&
+          other.label == this.label &&
+          other.payload == this.payload &&
+          other.idempotencyKey == this.idempotencyKey &&
+          other.status == this.status &&
+          other.attempts == this.attempts &&
+          other.lastError == this.lastError &&
+          other.errorCode == this.errorCode &&
+          other.conflictPayload == this.conflictPayload &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt &&
+          other.attemptedAt == this.attemptedAt &&
+          other.nextAttemptAt == this.nextAttemptAt);
+}
+
+class OutboxQueueRowsCompanion extends UpdateCompanion<OutboxQueueRow> {
+  final Value<String> id;
+  final Value<int> position;
+  final Value<String> operation;
+  final Value<String?> entityId;
+  final Value<String?> tempId;
+  final Value<String> label;
+  final Value<String> payload;
+  final Value<String> idempotencyKey;
+  final Value<String> status;
+  final Value<int> attempts;
+  final Value<String?> lastError;
+  final Value<String?> errorCode;
+  final Value<String?> conflictPayload;
+  final Value<int> createdAt;
+  final Value<int> updatedAt;
+  final Value<int?> attemptedAt;
+  final Value<int?> nextAttemptAt;
+  final Value<int> rowid;
+  const OutboxQueueRowsCompanion({
+    this.id = const Value.absent(),
+    this.position = const Value.absent(),
+    this.operation = const Value.absent(),
+    this.entityId = const Value.absent(),
+    this.tempId = const Value.absent(),
+    this.label = const Value.absent(),
+    this.payload = const Value.absent(),
+    this.idempotencyKey = const Value.absent(),
+    this.status = const Value.absent(),
+    this.attempts = const Value.absent(),
+    this.lastError = const Value.absent(),
+    this.errorCode = const Value.absent(),
+    this.conflictPayload = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.attemptedAt = const Value.absent(),
+    this.nextAttemptAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  OutboxQueueRowsCompanion.insert({
+    required String id,
+    required int position,
+    required String operation,
+    this.entityId = const Value.absent(),
+    this.tempId = const Value.absent(),
+    required String label,
+    required String payload,
+    required String idempotencyKey,
+    this.status = const Value.absent(),
+    this.attempts = const Value.absent(),
+    this.lastError = const Value.absent(),
+    this.errorCode = const Value.absent(),
+    this.conflictPayload = const Value.absent(),
+    required int createdAt,
+    required int updatedAt,
+    this.attemptedAt = const Value.absent(),
+    this.nextAttemptAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  })  : id = Value(id),
+        position = Value(position),
+        operation = Value(operation),
+        label = Value(label),
+        payload = Value(payload),
+        idempotencyKey = Value(idempotencyKey),
+        createdAt = Value(createdAt),
+        updatedAt = Value(updatedAt);
+  static Insertable<OutboxQueueRow> custom({
+    Expression<String>? id,
+    Expression<int>? position,
+    Expression<String>? operation,
+    Expression<String>? entityId,
+    Expression<String>? tempId,
+    Expression<String>? label,
+    Expression<String>? payload,
+    Expression<String>? idempotencyKey,
+    Expression<String>? status,
+    Expression<int>? attempts,
+    Expression<String>? lastError,
+    Expression<String>? errorCode,
+    Expression<String>? conflictPayload,
+    Expression<int>? createdAt,
+    Expression<int>? updatedAt,
+    Expression<int>? attemptedAt,
+    Expression<int>? nextAttemptAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (position != null) 'position': position,
+      if (operation != null) 'operation': operation,
+      if (entityId != null) 'entity_id': entityId,
+      if (tempId != null) 'temp_id': tempId,
+      if (label != null) 'label': label,
+      if (payload != null) 'payload': payload,
+      if (idempotencyKey != null) 'idempotency_key': idempotencyKey,
+      if (status != null) 'status': status,
+      if (attempts != null) 'attempts': attempts,
+      if (lastError != null) 'last_error': lastError,
+      if (errorCode != null) 'error_code': errorCode,
+      if (conflictPayload != null) 'conflict_payload': conflictPayload,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (attemptedAt != null) 'attempted_at': attemptedAt,
+      if (nextAttemptAt != null) 'next_attempt_at': nextAttemptAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  OutboxQueueRowsCompanion copyWith(
+      {Value<String>? id,
+      Value<int>? position,
+      Value<String>? operation,
+      Value<String?>? entityId,
+      Value<String?>? tempId,
+      Value<String>? label,
+      Value<String>? payload,
+      Value<String>? idempotencyKey,
+      Value<String>? status,
+      Value<int>? attempts,
+      Value<String?>? lastError,
+      Value<String?>? errorCode,
+      Value<String?>? conflictPayload,
+      Value<int>? createdAt,
+      Value<int>? updatedAt,
+      Value<int?>? attemptedAt,
+      Value<int?>? nextAttemptAt,
+      Value<int>? rowid}) {
+    return OutboxQueueRowsCompanion(
+      id: id ?? this.id,
+      position: position ?? this.position,
+      operation: operation ?? this.operation,
+      entityId: entityId ?? this.entityId,
+      tempId: tempId ?? this.tempId,
+      label: label ?? this.label,
+      payload: payload ?? this.payload,
+      idempotencyKey: idempotencyKey ?? this.idempotencyKey,
+      status: status ?? this.status,
+      attempts: attempts ?? this.attempts,
+      lastError: lastError ?? this.lastError,
+      errorCode: errorCode ?? this.errorCode,
+      conflictPayload: conflictPayload ?? this.conflictPayload,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      attemptedAt: attemptedAt ?? this.attemptedAt,
+      nextAttemptAt: nextAttemptAt ?? this.nextAttemptAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (position.present) {
+      map['position'] = Variable<int>(position.value);
+    }
+    if (operation.present) {
+      map['operation'] = Variable<String>(operation.value);
+    }
+    if (entityId.present) {
+      map['entity_id'] = Variable<String>(entityId.value);
+    }
+    if (tempId.present) {
+      map['temp_id'] = Variable<String>(tempId.value);
+    }
+    if (label.present) {
+      map['label'] = Variable<String>(label.value);
+    }
+    if (payload.present) {
+      map['payload'] = Variable<String>(payload.value);
+    }
+    if (idempotencyKey.present) {
+      map['idempotency_key'] = Variable<String>(idempotencyKey.value);
+    }
+    if (status.present) {
+      map['status'] = Variable<String>(status.value);
+    }
+    if (attempts.present) {
+      map['attempts'] = Variable<int>(attempts.value);
+    }
+    if (lastError.present) {
+      map['last_error'] = Variable<String>(lastError.value);
+    }
+    if (errorCode.present) {
+      map['error_code'] = Variable<String>(errorCode.value);
+    }
+    if (conflictPayload.present) {
+      map['conflict_payload'] = Variable<String>(conflictPayload.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<int>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<int>(updatedAt.value);
+    }
+    if (attemptedAt.present) {
+      map['attempted_at'] = Variable<int>(attemptedAt.value);
+    }
+    if (nextAttemptAt.present) {
+      map['next_attempt_at'] = Variable<int>(nextAttemptAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('OutboxQueueRowsCompanion(')
+          ..write('id: $id, ')
+          ..write('position: $position, ')
+          ..write('operation: $operation, ')
+          ..write('entityId: $entityId, ')
+          ..write('tempId: $tempId, ')
+          ..write('label: $label, ')
+          ..write('payload: $payload, ')
+          ..write('idempotencyKey: $idempotencyKey, ')
+          ..write('status: $status, ')
+          ..write('attempts: $attempts, ')
+          ..write('lastError: $lastError, ')
+          ..write('errorCode: $errorCode, ')
+          ..write('conflictPayload: $conflictPayload, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('attemptedAt: $attemptedAt, ')
+          ..write('nextAttemptAt: $nextAttemptAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -1566,6 +2372,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $CachedProfilesTable cachedProfiles = $CachedProfilesTable(this);
   late final $SyncMetadataRowsTable syncMetadataRows =
       $SyncMetadataRowsTable(this);
+  late final $OutboxQueueRowsTable outboxQueueRows =
+      $OutboxQueueRowsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -1575,7 +2383,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         cachedClaims,
         cachedNotifications,
         cachedProfiles,
-        syncMetadataRows
+        syncMetadataRows,
+        outboxQueueRows
       ];
 }
 
@@ -2473,6 +3282,369 @@ typedef $$SyncMetadataRowsTableProcessedTableManager = ProcessedTableManager<
     ),
     SyncMetadataRow,
     PrefetchHooks Function()>;
+typedef $$OutboxQueueRowsTableCreateCompanionBuilder = OutboxQueueRowsCompanion
+    Function({
+  required String id,
+  required int position,
+  required String operation,
+  Value<String?> entityId,
+  Value<String?> tempId,
+  required String label,
+  required String payload,
+  required String idempotencyKey,
+  Value<String> status,
+  Value<int> attempts,
+  Value<String?> lastError,
+  Value<String?> errorCode,
+  Value<String?> conflictPayload,
+  required int createdAt,
+  required int updatedAt,
+  Value<int?> attemptedAt,
+  Value<int?> nextAttemptAt,
+  Value<int> rowid,
+});
+typedef $$OutboxQueueRowsTableUpdateCompanionBuilder = OutboxQueueRowsCompanion
+    Function({
+  Value<String> id,
+  Value<int> position,
+  Value<String> operation,
+  Value<String?> entityId,
+  Value<String?> tempId,
+  Value<String> label,
+  Value<String> payload,
+  Value<String> idempotencyKey,
+  Value<String> status,
+  Value<int> attempts,
+  Value<String?> lastError,
+  Value<String?> errorCode,
+  Value<String?> conflictPayload,
+  Value<int> createdAt,
+  Value<int> updatedAt,
+  Value<int?> attemptedAt,
+  Value<int?> nextAttemptAt,
+  Value<int> rowid,
+});
+
+class $$OutboxQueueRowsTableFilterComposer
+    extends Composer<_$AppDatabase, $OutboxQueueRowsTable> {
+  $$OutboxQueueRowsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get position => $composableBuilder(
+      column: $table.position, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get operation => $composableBuilder(
+      column: $table.operation, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get entityId => $composableBuilder(
+      column: $table.entityId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get tempId => $composableBuilder(
+      column: $table.tempId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get label => $composableBuilder(
+      column: $table.label, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get payload => $composableBuilder(
+      column: $table.payload, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get idempotencyKey => $composableBuilder(
+      column: $table.idempotencyKey,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get status => $composableBuilder(
+      column: $table.status, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get attempts => $composableBuilder(
+      column: $table.attempts, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get lastError => $composableBuilder(
+      column: $table.lastError, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get errorCode => $composableBuilder(
+      column: $table.errorCode, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get conflictPayload => $composableBuilder(
+      column: $table.conflictPayload,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get createdAt => $composableBuilder(
+      column: $table.createdAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get updatedAt => $composableBuilder(
+      column: $table.updatedAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get attemptedAt => $composableBuilder(
+      column: $table.attemptedAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get nextAttemptAt => $composableBuilder(
+      column: $table.nextAttemptAt, builder: (column) => ColumnFilters(column));
+}
+
+class $$OutboxQueueRowsTableOrderingComposer
+    extends Composer<_$AppDatabase, $OutboxQueueRowsTable> {
+  $$OutboxQueueRowsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get position => $composableBuilder(
+      column: $table.position, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get operation => $composableBuilder(
+      column: $table.operation, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get entityId => $composableBuilder(
+      column: $table.entityId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get tempId => $composableBuilder(
+      column: $table.tempId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get label => $composableBuilder(
+      column: $table.label, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get payload => $composableBuilder(
+      column: $table.payload, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get idempotencyKey => $composableBuilder(
+      column: $table.idempotencyKey,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get status => $composableBuilder(
+      column: $table.status, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get attempts => $composableBuilder(
+      column: $table.attempts, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get lastError => $composableBuilder(
+      column: $table.lastError, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get errorCode => $composableBuilder(
+      column: $table.errorCode, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get conflictPayload => $composableBuilder(
+      column: $table.conflictPayload,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get createdAt => $composableBuilder(
+      column: $table.createdAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get updatedAt => $composableBuilder(
+      column: $table.updatedAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get attemptedAt => $composableBuilder(
+      column: $table.attemptedAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get nextAttemptAt => $composableBuilder(
+      column: $table.nextAttemptAt,
+      builder: (column) => ColumnOrderings(column));
+}
+
+class $$OutboxQueueRowsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $OutboxQueueRowsTable> {
+  $$OutboxQueueRowsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<int> get position =>
+      $composableBuilder(column: $table.position, builder: (column) => column);
+
+  GeneratedColumn<String> get operation =>
+      $composableBuilder(column: $table.operation, builder: (column) => column);
+
+  GeneratedColumn<String> get entityId =>
+      $composableBuilder(column: $table.entityId, builder: (column) => column);
+
+  GeneratedColumn<String> get tempId =>
+      $composableBuilder(column: $table.tempId, builder: (column) => column);
+
+  GeneratedColumn<String> get label =>
+      $composableBuilder(column: $table.label, builder: (column) => column);
+
+  GeneratedColumn<String> get payload =>
+      $composableBuilder(column: $table.payload, builder: (column) => column);
+
+  GeneratedColumn<String> get idempotencyKey => $composableBuilder(
+      column: $table.idempotencyKey, builder: (column) => column);
+
+  GeneratedColumn<String> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<int> get attempts =>
+      $composableBuilder(column: $table.attempts, builder: (column) => column);
+
+  GeneratedColumn<String> get lastError =>
+      $composableBuilder(column: $table.lastError, builder: (column) => column);
+
+  GeneratedColumn<String> get errorCode =>
+      $composableBuilder(column: $table.errorCode, builder: (column) => column);
+
+  GeneratedColumn<String> get conflictPayload => $composableBuilder(
+      column: $table.conflictPayload, builder: (column) => column);
+
+  GeneratedColumn<int> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<int> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<int> get attemptedAt => $composableBuilder(
+      column: $table.attemptedAt, builder: (column) => column);
+
+  GeneratedColumn<int> get nextAttemptAt => $composableBuilder(
+      column: $table.nextAttemptAt, builder: (column) => column);
+}
+
+class $$OutboxQueueRowsTableTableManager extends RootTableManager<
+    _$AppDatabase,
+    $OutboxQueueRowsTable,
+    OutboxQueueRow,
+    $$OutboxQueueRowsTableFilterComposer,
+    $$OutboxQueueRowsTableOrderingComposer,
+    $$OutboxQueueRowsTableAnnotationComposer,
+    $$OutboxQueueRowsTableCreateCompanionBuilder,
+    $$OutboxQueueRowsTableUpdateCompanionBuilder,
+    (
+      OutboxQueueRow,
+      BaseReferences<_$AppDatabase, $OutboxQueueRowsTable, OutboxQueueRow>
+    ),
+    OutboxQueueRow,
+    PrefetchHooks Function()> {
+  $$OutboxQueueRowsTableTableManager(
+      _$AppDatabase db, $OutboxQueueRowsTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$OutboxQueueRowsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$OutboxQueueRowsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$OutboxQueueRowsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> id = const Value.absent(),
+            Value<int> position = const Value.absent(),
+            Value<String> operation = const Value.absent(),
+            Value<String?> entityId = const Value.absent(),
+            Value<String?> tempId = const Value.absent(),
+            Value<String> label = const Value.absent(),
+            Value<String> payload = const Value.absent(),
+            Value<String> idempotencyKey = const Value.absent(),
+            Value<String> status = const Value.absent(),
+            Value<int> attempts = const Value.absent(),
+            Value<String?> lastError = const Value.absent(),
+            Value<String?> errorCode = const Value.absent(),
+            Value<String?> conflictPayload = const Value.absent(),
+            Value<int> createdAt = const Value.absent(),
+            Value<int> updatedAt = const Value.absent(),
+            Value<int?> attemptedAt = const Value.absent(),
+            Value<int?> nextAttemptAt = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              OutboxQueueRowsCompanion(
+            id: id,
+            position: position,
+            operation: operation,
+            entityId: entityId,
+            tempId: tempId,
+            label: label,
+            payload: payload,
+            idempotencyKey: idempotencyKey,
+            status: status,
+            attempts: attempts,
+            lastError: lastError,
+            errorCode: errorCode,
+            conflictPayload: conflictPayload,
+            createdAt: createdAt,
+            updatedAt: updatedAt,
+            attemptedAt: attemptedAt,
+            nextAttemptAt: nextAttemptAt,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String id,
+            required int position,
+            required String operation,
+            Value<String?> entityId = const Value.absent(),
+            Value<String?> tempId = const Value.absent(),
+            required String label,
+            required String payload,
+            required String idempotencyKey,
+            Value<String> status = const Value.absent(),
+            Value<int> attempts = const Value.absent(),
+            Value<String?> lastError = const Value.absent(),
+            Value<String?> errorCode = const Value.absent(),
+            Value<String?> conflictPayload = const Value.absent(),
+            required int createdAt,
+            required int updatedAt,
+            Value<int?> attemptedAt = const Value.absent(),
+            Value<int?> nextAttemptAt = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              OutboxQueueRowsCompanion.insert(
+            id: id,
+            position: position,
+            operation: operation,
+            entityId: entityId,
+            tempId: tempId,
+            label: label,
+            payload: payload,
+            idempotencyKey: idempotencyKey,
+            status: status,
+            attempts: attempts,
+            lastError: lastError,
+            errorCode: errorCode,
+            conflictPayload: conflictPayload,
+            createdAt: createdAt,
+            updatedAt: updatedAt,
+            attemptedAt: attemptedAt,
+            nextAttemptAt: nextAttemptAt,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (
+                    e.readTable<$OutboxQueueRowsTable, OutboxQueueRow>(table),
+                    BaseReferences<_$AppDatabase, $OutboxQueueRowsTable,
+                        OutboxQueueRow>(db, table, e)
+                  ))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$OutboxQueueRowsTableProcessedTableManager = ProcessedTableManager<
+    _$AppDatabase,
+    $OutboxQueueRowsTable,
+    OutboxQueueRow,
+    $$OutboxQueueRowsTableFilterComposer,
+    $$OutboxQueueRowsTableOrderingComposer,
+    $$OutboxQueueRowsTableAnnotationComposer,
+    $$OutboxQueueRowsTableCreateCompanionBuilder,
+    $$OutboxQueueRowsTableUpdateCompanionBuilder,
+    (
+      OutboxQueueRow,
+      BaseReferences<_$AppDatabase, $OutboxQueueRowsTable, OutboxQueueRow>
+    ),
+    OutboxQueueRow,
+    PrefetchHooks Function()>;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -2487,4 +3659,6 @@ class $AppDatabaseManager {
       $$CachedProfilesTableTableManager(_db, _db.cachedProfiles);
   $$SyncMetadataRowsTableTableManager get syncMetadataRows =>
       $$SyncMetadataRowsTableTableManager(_db, _db.syncMetadataRows);
+  $$OutboxQueueRowsTableTableManager get outboxQueueRows =>
+      $$OutboxQueueRowsTableTableManager(_db, _db.outboxQueueRows);
 }

@@ -68,6 +68,34 @@ class SyncMetadataRows extends Table {
   Set<Column> get primaryKey => {key};
 }
 
+/// Durable offline write queue (outbox).
+///
+/// Rows are processed oldest-first by [position]. [idempotencyKey] is generated
+/// once when the user action is queued and reused on every retry so the server
+/// can de-duplicate requests that actually succeeded before a timeout.
+class OutboxQueueRows extends Table {
+  TextColumn get id => text()();
+  IntColumn get position => integer()();
+  TextColumn get operation => text()();
+  TextColumn get entityId => text().nullable()();
+  TextColumn get tempId => text().nullable()();
+  TextColumn get label => text()();
+  TextColumn get payload => text()();
+  TextColumn get idempotencyKey => text()();
+  TextColumn get status => text().withDefault(const Constant('pending'))();
+  IntColumn get attempts => integer().withDefault(const Constant(0))();
+  TextColumn get lastError => text().nullable()();
+  TextColumn get errorCode => text().nullable()();
+  TextColumn get conflictPayload => text().nullable()();
+  IntColumn get createdAt => integer()();
+  IntColumn get updatedAt => integer()();
+  IntColumn get attemptedAt => integer().nullable()();
+  IntColumn get nextAttemptAt => integer().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 @DriftDatabase(
   tables: [
     CachedListings,
@@ -75,13 +103,14 @@ class SyncMetadataRows extends Table {
     CachedNotifications,
     CachedProfiles,
     SyncMetadataRows,
+    OutboxQueueRows,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -89,12 +118,14 @@ class AppDatabase extends _$AppDatabase {
           await m.createAll();
         },
         onUpgrade: (m, from, to) async {
-          // Cache data is replaceable, so future cache schema versions can
-          // recreate tables here instead of writing data migrations.
+          // Version 2 adds the durable outbox queue. Existing read-cache tables
+          // are unchanged, and outbox data must survive upgrades.
+          if (from < 2) {
+            await m.createTable(outboxQueueRows);
+          }
         },
         beforeOpen: (details) async {
           await customStatement('PRAGMA foreign_keys = ON');
         },
       );
 }
-

@@ -4,12 +4,14 @@ import '../models/notification_model.dart';
 import '../repositories/notification_repository.dart';
 import '../services/api_service.dart';
 import 'cache_provider.dart';
+import 'outbox_provider.dart';
 
 final notificationRepositoryProvider =
     Provider<NotificationRepository>((ref) {
   return NotificationRepository(
     ApiService(),
     cache: ref.watch(cacheLookupProvider),
+    outbox: ref.watch(outboxServiceProvider),
   );
 });
 

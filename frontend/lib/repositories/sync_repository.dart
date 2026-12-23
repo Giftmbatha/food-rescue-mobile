@@ -43,17 +43,23 @@ class SyncRepository {
     final cache = await resolveCache(_cacheLookup);
 
     if (cache != null) {
-      await cache.applySnapshot(
-        snapshot,
-        nearby: hasLocation
-            ? NearbyQuery(
-                latitude: latitude,
-                longitude: longitude,
-                distanceMeters:
-                    distanceMeters ?? defaultNearbyDistanceMeters,
-              )
-            : null,
-      );
+      // A snapshot replaces every dataset. While offline writes are still
+      // queued, applying it would erase optimistic rows that have not reached
+      // the server yet; the coordinator refreshes once the queue drains.
+      final queued = await cache.getOutboxItems();
+      if (queued.isEmpty) {
+        await cache.applySnapshot(
+          snapshot,
+          nearby: hasLocation
+              ? NearbyQuery(
+                  latitude: latitude,
+                  longitude: longitude,
+                  distanceMeters:
+                      distanceMeters ?? defaultNearbyDistanceMeters,
+                )
+              : null,
+        );
+      }
     }
 
     return snapshot;

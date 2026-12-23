@@ -17,7 +17,10 @@ class _FakeListingRepository extends ListingRepository {
   final List<String> deletedIds = [];
 
   @override
-  Future<void> deleteListing(String id) async {
+  Future<void> deleteListing(
+    String id, {
+    String? expectedUpdatedAt,
+  }) async {
     deletedIds.add(id);
   }
 }
