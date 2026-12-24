@@ -3,12 +3,14 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
-import '../core/storage/token_storage.dart';
+import '../core/errors/app_exception.dart';
+import '../core/storage/session_store.dart';
 import '../models/user_model.dart';
 import '../repositories/auth_repository.dart';
 import '../repositories/profile_repository.dart';
 import '../services/api_service.dart';
 import 'cache_provider.dart';
+import 'connectivity_provider.dart';
 import 'outbox_provider.dart';
 import 'push_notification_provider.dart';
 
@@ -55,28 +57,60 @@ class AuthState {
   }
 }
 
+/// The HTTP client used by the auth notifier. Overridable in tests.
+final apiServiceProvider = Provider<ApiService>((ref) => ApiService());
+
+/// Secure storage for the offline session snapshot.
+final sessionStoreProvider =
+    Provider<SessionStore>((ref) => SessionStore.shared);
+
 @riverpod
 class Auth extends _$Auth {
   late ApiService _api;
   late AuthRepository _authRepository;
   late ProfileRepository _profileRepository;
+  late SessionStore _sessionStore;
 
   StreamSubscription<void>? _sessionSubscription;
+  StreamSubscription<bool>? _connectivitySubscription;
   bool _isRestoring = false;
 
   @override
   Future<AuthState> build() async {
-    _api = ApiService();
+    _api = ref.read(apiServiceProvider);
+    _sessionStore = ref.read(sessionStoreProvider);
     _authRepository = AuthRepository(_api);
-    _profileRepository = ProfileRepository(_api);
+    _profileRepository = ProfileRepository(
+      _api,
+      cache: ref.watch(cacheLookupProvider),
+    );
 
     // A rejected refresh token clears the tokens and emits on this stream.
     _sessionSubscription?.cancel();
-    _sessionSubscription = TokenStorage.shared.sessionExpired.listen((_) {
+    _sessionSubscription = _api.sessionExpired.listen((_) {
       _handleSessionExpired();
     });
+
+    // Re-validate the session (and refresh cached identity) as soon as the
+    // device gets connectivity back after starting offline.
+    _connectivitySubscription?.cancel();
+    try {
+      _connectivitySubscription =
+          ref.read(connectivityServiceProvider).onConnectivityChanged.listen(
+        (online) {
+          if (online) {
+            unawaited(refreshSessionOnResume());
+          }
+        },
+        onError: (_) {},
+      );
+    } catch (_) {
+      // Connectivity notifications unavailable; resume/sign-in still work.
+    }
+
     ref.onDispose(() {
       _sessionSubscription?.cancel();
+      _connectivitySubscription?.cancel();
     });
 
     final restored = await _restoreSession();
@@ -88,15 +122,38 @@ class Auth extends _$Auth {
   /// Opens (or closes) the encrypted offline cache for [user]. Failures are
   /// ignored here so a cache problem never blocks sign-in.
   void _syncCacheUser(UserModel? user) {
+    if (!ref.mounted) {
+      return;
+    }
     unawaited(_setCacheUser(user?.id));
   }
 
   Future<void> _setCacheUser(String? userId) async {
+    if (!ref.mounted) {
+      return;
+    }
+    final service = ref.read(localCacheServiceProvider);
+
     try {
-      await ref.read(localCacheServiceProvider).setActiveUser(userId);
+      if (userId == null) {
+        await service.setActiveUser(null);
+        return;
+      }
+
+      await service.setActiveUser(userId);
+      if (!ref.mounted) {
+        return;
+      }
+
+      // A different account signed in on this device: delete the previous
+      // account's encrypted cache, keys and staged media.
+      final purged = await service.purgeOtherUsers(userId);
+      if (purged && ref.mounted) {
+        await ref.read(outboxServiceProvider).cleanupOrphanedMedia();
+      }
     } catch (_) {
-      // Cache unavailable (for example missing secure storage); fall back to
-      // network-only reads.
+      // Cache unavailable (for example missing secure storage or a corrupt
+      // database that could not be reset); fall back to network-only reads.
     }
 
     if (userId != null && ref.mounted) {
@@ -114,6 +171,7 @@ class Auth extends _$Auth {
     }
 
     _syncCacheUser(null);
+    unawaited(_sessionStore.clear());
 
     state = const AsyncData(
       AuthState(
@@ -128,10 +186,22 @@ class Auth extends _$Auth {
     try {
       final token = await _api.accessToken;
 
-      if (token == null) {
+      if (token == null || token.isEmpty) {
+        await _sessionStore.clear();
+
         return const AuthState(
           status: AuthStatus.unauthenticated,
         );
+      }
+
+      // Starting with no network interface at all: use the snapshot directly
+      // instead of waiting for a request timeout.
+      if (await _isDefinitelyOffline()) {
+        final snapshot = await _sessionStore.read();
+
+        if (snapshot != null) {
+          return _stateFromSnapshot(snapshot);
+        }
       }
 
       try {
@@ -141,14 +211,31 @@ class Auth extends _$Auth {
 
         final hasProfile = await _checkProfile(user.role);
 
+        await _saveSessionSnapshot(user, hasProfile);
+
         return AuthState(
           status:
               hasProfile ? AuthStatus.authenticated : AuthStatus.needsProfile,
           user: user,
           hasOrganizationProfile: hasProfile,
         );
-      } catch (_) {
-        await _api.clearTokens();
+      } catch (error) {
+        if (await _isDefinitiveAuthFailure(error)) {
+          await _api.clearTokens();
+          await _sessionStore.clear();
+
+          return const AuthState(
+            status: AuthStatus.unauthenticated,
+          );
+        }
+
+        // Offline, timeout or transient server failure: keep the tokens and
+        // rebuild the signed-in state from the last successful session.
+        final snapshot = await _sessionStore.read();
+
+        if (snapshot != null) {
+          return _stateFromSnapshot(snapshot);
+        }
 
         return const AuthState(
           status: AuthStatus.unauthenticated,
@@ -159,7 +246,28 @@ class Auth extends _$Auth {
     }
   }
 
-  /// Re-validate the session when the app returns to the foreground.
+  /// True only when the platform reports no usable network interface. Errors
+  /// are treated as "maybe online" so the actual request decides.
+  Future<bool> _isDefinitelyOffline() async {
+    try {
+      return !await ref.read(connectivityServiceProvider).hasConnection();
+    } catch (_) {
+      return false;
+    }
+  }
+
+  AuthState _stateFromSnapshot(SessionSnapshot snapshot) {
+    return AuthState(
+      status: snapshot.hasOrganizationProfile
+          ? AuthStatus.authenticated
+          : AuthStatus.needsProfile,
+      user: UserModel.fromJson(snapshot.user),
+      hasOrganizationProfile: snapshot.hasOrganizationProfile,
+    );
+  }
+
+  /// Re-validate the session when the app returns to the foreground or the
+  /// connection comes back.
   ///
   /// A request made after the access token expired refreshes transparently
   /// in [ApiService]; if the refresh token is rejected, the session-expired
@@ -172,23 +280,54 @@ class Auth extends _$Auth {
       return;
     }
 
+    // No network interface: keep the cached identity and try again when the
+    // connection returns or the app resumes.
+    if (await _isDefinitelyOffline()) {
+      return;
+    }
+
     try {
       final userJson = await _authRepository.me();
       final user = UserModel.fromJson(userJson);
       final hasProfile = await _checkProfile(user.role);
 
+      // A transient profile lookup must not downgrade an existing profile.
+      final effectiveHasProfile = hasProfile || current.hasOrganizationProfile;
+
+      await _saveSessionSnapshot(user, effectiveHasProfile);
+
       _syncCacheUser(user);
+
+      if (!ref.mounted) {
+        return;
+      }
 
       state = AsyncData(
         AuthState(
-          status:
-              hasProfile ? AuthStatus.authenticated : AuthStatus.needsProfile,
+          status: effectiveHasProfile
+              ? AuthStatus.authenticated
+              : AuthStatus.needsProfile,
           user: user,
-          hasOrganizationProfile: hasProfile,
+          hasOrganizationProfile: effectiveHasProfile,
         ),
       );
-    } catch (_) {
-      // Handled by the session-expired listener or left for the next resume.
+    } catch (error) {
+      if (await _isDefinitiveAuthFailure(error)) {
+        await _api.clearTokens();
+        await _sessionStore.clear();
+        _syncCacheUser(null);
+
+        if (!ref.mounted) {
+          return;
+        }
+
+        state = const AsyncData(
+          AuthState(
+            status: AuthStatus.unauthenticated,
+          ),
+        );
+      }
+      // Otherwise leave the session intact for the next resume/reconnect.
     }
   }
 
@@ -237,6 +376,8 @@ class Auth extends _$Auth {
       final user = UserModel.fromJson(userJson);
 
       final hasProfile = await _checkProfile(user.role);
+
+      await _saveSessionSnapshot(user, hasProfile);
 
       _syncCacheUser(user);
 
@@ -364,15 +505,80 @@ class Auth extends _$Auth {
       await _authRepository.logout();
     } finally {
       push.onSignedOut();
-      _syncCacheUser(null);
+
+      // An explicit logout discards this device's offline data: cached
+      // personal data, queued writes, staged photos and the session snapshot.
+      await _wipeLocalSessionData();
+
       // Local logout must always succeed, even if the repository throws,
       // so the router can send the user back to the login screen.
-      state = const AsyncData(
-        AuthState(
-          status: AuthStatus.unauthenticated,
-        ),
-      );
+      if (ref.mounted) {
+        state = const AsyncData(
+          AuthState(
+            status: AuthStatus.unauthenticated,
+          ),
+        );
+      }
     }
+  }
+
+  Future<void> _wipeLocalSessionData() async {
+    try {
+      await ref.read(localCacheServiceProvider).wipeAllUsers();
+    } catch (_) {
+      // Cache cleanup is best effort; the files stay encrypted if it fails.
+    }
+
+    try {
+      await ref.read(outboxServiceProvider).wipeStagedMedia();
+    } catch (_) {
+      // Staged media cleanup is best effort.
+    }
+
+    await _sessionStore.clear();
+  }
+
+  Future<void> _saveSessionSnapshot(
+    UserModel user,
+    bool hasOrganizationProfile,
+  ) async {
+    final id = user.id;
+
+    if (id == null || id.isEmpty) {
+      return;
+    }
+
+    await _sessionStore.save(
+      user: user.toJson(),
+      hasOrganizationProfile: hasOrganizationProfile,
+    );
+  }
+
+  /// A failure is definitive only when the server rejected the credentials.
+  ///
+  /// A 401 with a refresh token still stored means the refresh request could
+  /// not reach the server, so the session must survive for the next attempt.
+  Future<bool> _isDefinitiveAuthFailure(Object error) async {
+    if (error is! ApiException) {
+      return false;
+    }
+
+    final code = error.statusCode;
+
+    if (code == null || code == 408 || code == 429) {
+      return false;
+    }
+
+    if (code < 400 || code >= 500) {
+      return false;
+    }
+
+    if (code == 401) {
+      final refreshToken = await _api.refreshToken;
+      return refreshToken == null || refreshToken.isEmpty;
+    }
+
+    return true;
   }
 
   Future<bool> _checkProfile(

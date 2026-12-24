@@ -40,6 +40,15 @@ class ApiService {
 
   Future<String?> get accessToken => _tokens.accessToken;
 
+  /// Whether a refresh token is still stored. A 401 with a stored refresh
+  /// token means the refresh attempt failed transiently (for example offline),
+  /// so the session should not be discarded.
+  Future<String?> get refreshToken => _tokens.refreshToken;
+
+  /// Emits when the server rejects the refresh token and the stored session
+  /// has been discarded.
+  Stream<void> get sessionExpired => _tokens.sessionExpired;
+
   /// Visible for testing: forget an in-flight refresh between tests.
   static void resetRefreshState() {
     _refreshInFlight = null;

@@ -119,7 +119,7 @@ void main() {
     expect(items.single.payload['body'], {'title': 'Secret Outbox Kitchen'});
   });
 
-  test('refuses to open a database with the wrong key', () async {
+  test('recovers from a lost key by resetting the unreadable cache', () async {
     final service = LocalCacheService(
       keyStorage: CacheKeyStorage(),
       supportDirectory: () async => tempDir,
@@ -135,17 +135,42 @@ void main() {
       'cache_db_key_user-1': CacheKeyStorage.generateKey(),
     });
 
-    final wrongKeyService = LocalCacheService(
+    final recoveredService = LocalCacheService(
       keyStorage: CacheKeyStorage(),
       supportDirectory: () async => tempDir,
     );
-    addTearDown(wrongKeyService.close);
+    addTearDown(recoveredService.close);
 
-    await expectLater(
-      wrongKeyService.setActiveUser('user-1'),
-      throwsA(anything),
+    // The old file cannot be decrypted, so it is discarded and a fresh cache
+    // is opened rather than blocking the signed-in session forever.
+    await recoveredService.setActiveUser('user-1');
+    final recovered = await recoveredService.current;
+
+    expect(recovered, isNotNull);
+    expect(await recovered!.getAvailableListings(), isNull);
+
+    final key = await CacheKeyStorage().keyForUser('user-1');
+    expect(CacheKeyStorage.isValidKey(key), isTrue);
+  });
+
+  test('recovers from a corrupt database file', () async {
+    final file = File(
+      p.join(tempDir.path, 'food_rescue_cache_user-1.sqlite'),
     );
-    expect(await wrongKeyService.current, isNull);
+    await file.writeAsString('this is not a sqlite database');
+
+    final service = LocalCacheService(
+      keyStorage: CacheKeyStorage(),
+      supportDirectory: () async => tempDir,
+    );
+    addTearDown(service.close);
+
+    await service.setActiveUser('user-1');
+    final cache = await service.current;
+
+    expect(cache, isNotNull);
+    expect(await cache!.getAvailableListings(), isNull);
+    expect(await file.exists(), isTrue);
   });
 
   test('switching users opens separate encrypted databases', () async {
@@ -172,11 +197,13 @@ void main() {
     ]);
 
     expect(
-      File(p.join(tempDir.path, 'food_rescue_cache_user-1.sqlite')).existsSync(),
+      File(p.join(tempDir.path, 'food_rescue_cache_user-1.sqlite'))
+          .existsSync(),
       isTrue,
     );
     expect(
-      File(p.join(tempDir.path, 'food_rescue_cache_user-2.sqlite')).existsSync(),
+      File(p.join(tempDir.path, 'food_rescue_cache_user-2.sqlite'))
+          .existsSync(),
       isTrue,
     );
 
@@ -190,5 +217,77 @@ void main() {
     await service.setActiveUser(null);
     expect(service.cache, isNull);
     expect(await service.current, isNull);
+  });
+
+  test('purgeOtherUsers removes other accounts\' cache files and keys',
+      () async {
+    final service = LocalCacheService(
+      keyStorage: CacheKeyStorage(),
+      supportDirectory: () async => tempDir,
+    );
+    addTearDown(service.close);
+
+    await service.setActiveUser('user-1');
+    await (await service.current)!.replaceAvailableListings([
+      listingJson(id: 'l-1', title: 'User One Bread'),
+    ]);
+
+    await service.setActiveUser('user-2');
+    await (await service.current)!.replaceAvailableListings([
+      listingJson(id: 'l-2', title: 'User Two Bread'),
+    ]);
+
+    final purged = await service.purgeOtherUsers('user-2');
+
+    expect(purged, isTrue);
+    expect(
+      File(p.join(tempDir.path, 'food_rescue_cache_user-1.sqlite'))
+          .existsSync(),
+      isFalse,
+    );
+    expect(
+      File(p.join(tempDir.path, 'food_rescue_cache_user-2.sqlite'))
+          .existsSync(),
+      isTrue,
+    );
+
+    final keys = await const FlutterSecureStorage().readAll();
+    expect(keys.containsKey('cache_db_key_user-1'), isFalse);
+    expect(keys.containsKey('cache_db_key_user-2'), isTrue);
+
+    final active = await service.current;
+    expect(
+      (await active!.getAvailableListings())!.single.title,
+      'User Two Bread',
+    );
+  });
+
+  test('wipeAllUsers deletes every cache file and key', () async {
+    final service = LocalCacheService(
+      keyStorage: CacheKeyStorage(),
+      supportDirectory: () async => tempDir,
+    );
+    addTearDown(service.close);
+
+    await service.setActiveUser('user-1');
+    await (await service.current)!.enqueueOutbox(
+      operation: 'listing_create',
+      label: 'Queued while signed in',
+      payload: const {},
+      idempotencyKey: 'key-1',
+    );
+
+    await service.wipeAllUsers();
+
+    expect(service.cache, isNull);
+    expect(await service.current, isNull);
+    expect(
+      File(p.join(tempDir.path, 'food_rescue_cache_user-1.sqlite'))
+          .existsSync(),
+      isFalse,
+    );
+
+    final keys = await const FlutterSecureStorage().readAll();
+    expect(keys.containsKey('cache_db_key_user-1'), isFalse);
   });
 }

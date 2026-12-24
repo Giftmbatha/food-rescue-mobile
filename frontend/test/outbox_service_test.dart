@@ -108,7 +108,8 @@ void main() {
     expect(File(pickedA).existsSync(), isTrue);
   });
 
-  test('copyImagesToOutbox returns empty for no images and skips cleanup errors',
+  test(
+      'copyImagesToOutbox returns empty for no images and skips cleanup errors',
       () async {
     expect(await outbox.copyImagesToOutbox(const []), isEmpty);
     // Missing files are ignored by cleanupFiles.
@@ -459,5 +460,53 @@ void main() {
     expect(item.operation, OutboxOperation.notificationReadAll);
     expect(item.entityId, isNull);
     expect(item.label, 'Mark all notifications read');
+  });
+
+  test('cleanupOrphanedMedia deletes files no queued action references',
+      () async {
+    final keepSource = await writeFakeImage(tempDir, 'keep.jpg');
+    final orphanSource = await writeFakeImage(tempDir, 'orphan.jpg');
+    final staged = await outbox.copyImagesToOutbox([keepSource, orphanSource]);
+
+    await cache.enqueueOutbox(
+      operation: OutboxOperation.listingCreate,
+      label: 'Publish listing: Keep me',
+      payload: {
+        'localImages': [staged.first],
+      },
+      idempotencyKey: 'key-keep',
+    );
+
+    await outbox.cleanupOrphanedMedia();
+
+    expect(File(staged.first).existsSync(), isTrue);
+    expect(File(staged.last).existsSync(), isFalse);
+  });
+
+  test('cleanupOrphanedMedia keeps files when the queue cannot be read',
+      () async {
+    final source = await writeFakeImage(tempDir, 'keep.jpg');
+    final staged = await outbox.copyImagesToOutbox([source]);
+
+    final noCacheOutbox = OutboxService(
+      cache: () async => null,
+      outboxDirectory: () async => tempDir,
+    );
+
+    await noCacheOutbox.cleanupOrphanedMedia();
+
+    expect(File(staged.single).existsSync(), isTrue);
+  });
+
+  test('wipeStagedMedia removes the whole staging folder', () async {
+    final source = await writeFakeImage(tempDir, 'gone.jpg');
+    await outbox.copyImagesToOutbox([source]);
+
+    final stagingDir = Directory(p.join(tempDir.path, 'outbox_images'));
+    expect(stagingDir.existsSync(), isTrue);
+
+    await outbox.wipeStagedMedia();
+
+    expect(stagingDir.existsSync(), isFalse);
   });
 }

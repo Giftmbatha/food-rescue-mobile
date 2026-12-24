@@ -56,6 +56,25 @@ class CacheKeyStorage {
     }
   }
 
+  /// Removes every cached database key except [keepUserId]'s.
+  ///
+  /// Used when a different account signs in on this device: the previous
+  /// account's encrypted cache is deleted with its key so it can never be
+  /// reopened.
+  Future<int> deleteKeysExcept(String keepUserId) async {
+    final keepKey = '$_keyPrefix$keepUserId';
+    final all = await _storage.readAll();
+    final staleKeys = all.keys
+        .where((key) => key.startsWith(_keyPrefix) && key != keepKey)
+        .toList();
+
+    for (final key in staleKeys) {
+      await _storage.delete(key: key);
+    }
+
+    return staleKeys.length;
+  }
+
   static String generateKey() {
     final random = Random.secure();
     final buffer = StringBuffer();

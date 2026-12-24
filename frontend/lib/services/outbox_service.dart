@@ -55,8 +55,7 @@ class OutboxService {
   Future<List<String>> copyImagesToOutbox(List<String> sourcePaths) async {
     if (sourcePaths.isEmpty) return const [];
 
-    final support = await _outboxDirectory();
-    final directory = Directory(p.join(support.path, 'outbox_images'));
+    final directory = await _mediaDirectory();
     await directory.create(recursive: true);
 
     final copied = <String>[];
@@ -83,6 +82,72 @@ class OutboxService {
         // Cleaning staged media is best effort.
       }
     }
+  }
+
+  /// Delete staged images that no queued outbox action references.
+  ///
+  /// Called when another account's cache was purged so media left behind by
+  /// that account cannot linger on the device. The active user's queued
+  /// images are kept.
+  Future<void> cleanupOrphanedMedia() async {
+    final cache = await getCache();
+    if (cache == null) {
+      // Without the queue we cannot tell which files are still needed.
+      return;
+    }
+
+    final keep = <String>{};
+    try {
+      for (final item in await cache.getOutboxItems()) {
+        for (final path in item.localImages) {
+          keep.add(_pathKey(path));
+        }
+      }
+    } catch (_) {
+      return;
+    }
+
+    try {
+      final directory = await _mediaDirectory();
+      if (!await directory.exists()) {
+        return;
+      }
+
+      await for (final entity in directory.list()) {
+        if (entity is! File) continue;
+        if (keep.contains(_pathKey(entity.path))) continue;
+
+        try {
+          await entity.delete();
+        } catch (_) {
+          // Best effort.
+        }
+      }
+    } catch (_) {
+      // Media cleanup must never block sign-in.
+    }
+  }
+
+  /// Delete the entire staged media folder (explicit logout).
+  Future<void> wipeStagedMedia() async {
+    try {
+      final directory = await _mediaDirectory();
+      if (await directory.exists()) {
+        await directory.delete(recursive: true);
+      }
+    } catch (_) {
+      // Best effort.
+    }
+  }
+
+  Future<Directory> _mediaDirectory() async {
+    final support = await _outboxDirectory();
+    return Directory(p.join(support.path, 'outbox_images'));
+  }
+
+  static String _pathKey(String path) {
+    final normalized = p.normalize(p.absolute(path));
+    return Platform.isWindows ? normalized.toLowerCase() : normalized;
   }
 
   // ---------------------------------------------------------------------

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/theme/app_theme.dart';
 import 'providers/auth_provider.dart';
+import 'providers/connectivity_provider.dart';
 import 'providers/outbox_provider.dart';
 import 'providers/push_notification_provider.dart';
 import 'providers/sync_repository_provider.dart';
@@ -41,6 +42,8 @@ class FoodRescueApp extends ConsumerStatefulWidget {
 
 class _FoodRescueAppState extends ConsumerState<FoodRescueApp>
     with WidgetsBindingObserver {
+  StreamSubscription<bool>? _connectivitySubscription;
+
   @override
   void initState() {
     super.initState();
@@ -53,6 +56,20 @@ class _FoodRescueAppState extends ConsumerState<FoodRescueApp>
       // drain the outbox even before the next sign-in/resume.
       ref.read(syncCoordinatorProvider);
       _syncPushForAuth(ref.read(authProvider));
+
+      // Reconnecting while the app is in the foreground refreshes the read
+      // cache as well as draining the outbox (handled by the coordinator).
+      _connectivitySubscription =
+          ref.read(connectivityServiceProvider).onConnectivityChanged.listen(
+        (online) {
+          if (!online || !mounted) return;
+          if (ref.read(isAuthenticatedProvider)) {
+            unawaited(ref.read(syncCoordinatorProvider).sync(force: true));
+            unawaited(ref.read(syncRepositoryProvider).refreshCache());
+          }
+        },
+        onError: (_) {},
+      );
     });
   }
 
@@ -77,6 +94,8 @@ class _FoodRescueAppState extends ConsumerState<FoodRescueApp>
 
   @override
   void dispose() {
+    unawaited(_connectivitySubscription?.cancel());
+    _connectivitySubscription = null;
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
