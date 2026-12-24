@@ -1,186 +1,90 @@
 # Food Rescue Platform
 
-A digital platform designed to connect food donors with non-governmental organisations (NGOs) and facilitate the redistribution of surplus food to communities that need it.
+A digital platform that connects food donors with non-governmental organisations (NGOs) and makes it easy to redistribute surplus food to communities that need it.
+
+The repository contains a Spring Boot REST API and a Flutter mobile application built around an offline-first workflow.
 
 ---
 
 ## Overview
 
-Food waste is a significant social and environmental problem. Restaurants, supermarkets, farms, bakeries, hotels, and other food-related organisations can have surplus food that is still suitable for consumption but may not have an efficient way to redistribute it.
+Food waste is a significant social and environmental problem. Restaurants, supermarkets, farms, bakeries, hotels, and other food-related organisations can have surplus food that is still suitable for consumption but no efficient way to redistribute it.
 
-At the same time, NGOs and community organisations often need access to food donations but may struggle to discover available donations, coordinate collections, and manage the donation process efficiently.
+At the same time, NGOs and community organisations often need access to food donations but may struggle to discover available donations, coordinate collections, and manage the donation process.
 
-The **Food Rescue Platform** was developed to address this gap by creating a centralised digital system where donors can publish available food and NGOs can discover and claim donations.
-
-The project focuses on making the process more structured, transparent, and accessible while providing a foundation for managing food donations from creation through to collection.
-
----
-
-## Problem Statement
-
-Food that could still be consumed is often wasted because there is no efficient connection between organisations with surplus food and organisations that can redistribute it.
-
-The problem involves several challenges:
-
-* Food donors may not have a centralised way to advertise surplus food.
-* NGOs may have difficulty discovering available donations.
-* Donation information can be communicated through fragmented channels.
-* There is limited visibility into the status of individual donations.
-* Managing donor and organisation information manually can become inefficient.
-* Food donations are often time-sensitive because of expiry dates and collection windows.
-* Tracking the impact of donations can be difficult without structured data.
-
-The Food Rescue Platform aims to provide a digital workflow that connects these two sides of the problem.
-
----
-
-## Proposed Solution
-
-The Food Rescue Platform provides separate experiences for **Donors** and **NGOs**.
-
-### Donors
-
-Donors can:
-
-* Register as a donor organisation.
-* Create and manage their organisation profile.
-* Create food donation listings.
-* Capture or upload images of donated food.
-* Provide food quantity and category information.
-* Specify expiry dates.
-* Provide pickup addresses and pickup windows.
-* Allow partial claims where applicable.
-* View their existing donations.
-* Track donation statuses.
-* View donation statistics and impact information.
-* Update their organisation profile.
-
-### NGOs
-
-The platform is designed to allow NGOs to:
-
-* Register their organisation.
-* Discover available food donations.
-* View donation information.
-* Identify suitable donations.
-* Claim available donations.
-
-The platform therefore creates a digital connection between organisations that have surplus food and organisations that can help redistribute it.
+Food Rescue addresses this by providing a centralised system where donors publish available food, NGOs discover and claim it, and both sides track the donation from listing through pickup.
 
 ---
 
 ## Key Features
 
-### Authentication and Authorisation
+### Authentication and Onboarding
 
-The application supports authenticated users and role-based access.
+* Email/password registration and login for `DONOR` and `NGO` roles.
+* JWT access tokens and refresh tokens (refresh tokens are invalidated on password reset); tokens are stored in the platform secure store (Android Keystore / iOS Keychain).
+* Password reset with a short-lived 6-digit code delivered by email (Resend) or printed to the backend console in local development.
+* Rate limiting on login, registration, and password-reset attempts.
+* Step-by-step organisation onboarding after registration, with role-based routing between the donor and NGO experiences.
 
-Current organisation roles include:
+### Donor Features
 
-* `DONOR`
-* `NGO`
+* Dashboard with donation activity and impact statistics.
+* Create donation listings with photos, category, quantity, expiry date, pickup address/coordinates, pickup window, and partial-claim support.
+* Edit and delete listings, and manage listing status (`AVAILABLE`, `CLAIMED`, `COMPLETED`, `EXPIRED`).
+* Review incoming claims and approve, reject, or complete them (with an optional response message).
+* Profile editing and donor statistics.
+* Notification centre and sync queue.
 
-Role-based access ensures that users are directed to functionality appropriate to their organisation type.
+### NGO Features
 
----
+* Discover food donations with search, category filters, and a nearby view.
+* Map of nearby listings, with a cached-list fallback when map tiles cannot be loaded.
+* View listing details and claim available food with a proposed pickup time and message.
+* Manage claims: cancel a pending claim, view approved/completed claims, and rate the other party after a completed pickup.
+* Profile editing and NGO statistics.
+* Notification centre and sync queue.
 
-### Organisation Onboarding
+### Claims and Ratings
 
-New users complete an organisation setup process after registration.
-
-The onboarding process collects relevant organisation information through a step-by-step interface instead of presenting all fields on a single screen.
-
-For donors, this includes information such as:
-
-* Organisation name
-* Organisation type
-* Contact person
-* Address
-* Location
-
----
-
-### Donor Profiles
-
-Donor organisations have profiles containing:
-
-* Organisation name
-* Organisation type
-* Address
-* Contact person
-* Phone number
-* Geographic coordinates
-* Average rating
-
-The backend also provides donor impact statistics such as:
-
-* Total listings
-* Active listings
-* Completed claims
-* Total kilograms donated
-* Average rating
-
----
-
-### Food Donation Listings
-
-Donors can create food donation listings containing information such as:
-
-* Donation title
-* Description
-* Food category
-* Quantity in kilograms
-* Expiry date
-* Pickup address
-* Pickup coordinates
-* Pickup window
-* Pickup notes
-* Partial-claim availability
-* Images
-
-Donation listings move through different statuses during their lifecycle, including:
+Claims move through a defined lifecycle:
 
 ```text
-AVAILABLE
-CLAIMED
-COMPLETED
-EXPIRED
+PENDING ──▶ APPROVED ──▶ COMPLETED
+   │            └──────▶ EXPIRED
+   ├──▶ REJECTED
+   └──▶ CANCELLED
 ```
 
----
+* Only the donor can approve or reject a pending claim.
+* Only the NGO can cancel a pending claim; once approved, a claim is binding.
+* After a completed pickup, each participant can rate the other organisation once.
 
-### Image Capture
+### Notifications and Push
 
-The mobile application supports capturing donation images using the device camera as well as selecting images from the device gallery.
+* In-app notification centre with unread counts and mark-as-read / mark-all-read.
+* Device registration for Firebase Cloud Messaging push notifications on Android.
+* Push delivery is optional: the backend still starts with push disabled, and in-app notifications keep working when Firebase credentials are absent.
 
-Images are uploaded before the donation listing is created.
+### Offline-First Mobile Experience
 
-This allows donors to provide visual information about the food they are offering.
+The Flutter app is designed to remain usable without a connection:
 
----
+* **Encrypted read cache** — a per-user Drift (SQLite) database encrypted with SQLCipher. Each user gets a separate encrypted database and a 256-bit key held in secure storage.
+* **Snapshot sync** — `GET /api/v1/sync/snapshot` refreshes listings, claims, notifications, profiles, and statistics on launch, sign-in, resume, and reconnect.
+* **Durable outbox** — offline writes are applied optimistically and queued: listing create/update/delete, claim create/cancel/approve/reject/complete, rating create, donor/NGO profile updates, and notification read/read-all.
+* **Photo staging** — selected images are copied into app-private storage so queued listing uploads survive OS cleanup of temporary camera/gallery files.
+* **Dependency handling** — offline-created listings and claims receive temporary IDs that are remapped into dependent queued actions (for example a claim on a listing created offline).
+* **Idempotent sync** — queued writes carry idempotency keys and drain in FIFO order through a single-flight coordinator.
+* **Conflict handling** — a `409 STALE_WRITE` keeps the server version and marks the queued action failed for user review in the sync queue UI (retry or discard).
+* **Sync queue UI** — donor and NGO screens show pending, failed, and offline states with retry/discard controls.
+* **Offline session** — a minimal session snapshot in secure storage keeps a signed-in user signed in across cold starts with no connectivity. The session is refreshed when connectivity returns or the app resumes, and tokens are only cleared on a definitive server rejection.
+* **Local data hygiene** — explicit logout wipes every cache database/key, staged outbox photo, and the session snapshot. Session expiry keeps encrypted cache/outbox data for same-user re-login; signing in as a different account purges the previous user's cache files, keys, and orphaned staged media. Corrupt or unreadable cache files are discarded and recreated with a fresh key on next open.
 
 ### Location Support
 
-The application supports geographic coordinates for organisation and donation locations.
-
-Location information can be used for:
-
-* Pickup coordination
-* Map-based functionality
-* Nearby donation discovery
-* Distance-based searches
-
----
-
-### Donation Statistics
-
-The donor dashboard provides an overview of donation activity, including:
-
-* Total donations
-* Available donations
-* Completed donations
-
-The donor profile also exposes impact statistics provided by the backend.
+* Geographic coordinates for organisation profiles and donation listings.
+* Nearby listing search and a map view (OpenStreetMap tiles via `flutter_map`).
+* Device location support for locating the user during organisation setup or map browsing.
 
 ---
 
@@ -188,32 +92,38 @@ The donor profile also exposes impact statistics provided by the backend.
 
 ### Backend
 
-* Java
+* Java 21
 * Spring Boot
-* Spring Security
-* Spring Data JPA
-* Hibernate
-* PostgreSQL
-* Liquibase
-* JWT-based authentication
+* Spring Security (JWT + method security)
+* Spring Data JPA / Hibernate (`ddl-auto: validate`)
+* PostgreSQL with PostGIS
+* Liquibase migrations
+* RustFS (S3-compatible object storage) for listing images
+* Firebase Cloud Messaging HTTP v1 for push
+* Resend for password-reset email
+* Maven wrapper (`mvnw` / `mvnw.cmd`)
 
 ### Frontend
 
-* Flutter
-* Dart
-* Riverpod
+* Flutter / Dart
+* Riverpod (`flutter_riverpod`) with generated providers
 * GoRouter
-* HTTP
-* Geolocator
-* Image Picker
+* Drift (SQLite) with SQLCipher encryption
+* `flutter_secure_storage`
+* `connectivity_plus`
+* `http`
+* `flutter_map` + `latlong2` + `geolocator`
+* `image_picker`
+* Firebase Messaging + `flutter_local_notifications`
+* `cached_network_image` / `flutter_cache_manager`
 
-### Development Tools
+### Development and Operations
 
-* Git
-* GitHub
-* VS Code
-* Postman
-* Docker
+* Git and GitHub
+* Docker / Docker Compose
+* Maven, Flutter SDK
+* PostgreSQL + PostGIS container and RustFS container for local development
+* Caddy-based deployment configuration in [`deploy/`](deploy/README.md)
 
 ---
 
@@ -223,13 +133,34 @@ The project follows a client-server architecture.
 
 ![architecture.png](frontend/assets/images/architecture.png)
 
-The backend exposes REST endpoints consumed by the Flutter application.
+### High-Level Flow
+
+```text
+Flutter screens
+   │
+Riverpod providers
+   │
+Repositories ──▶ LocalCacheService (encrypted Drift DB)
+   │                    ▲
+   ▼                    │
+ApiService ◀── SyncCoordinator ──▶ OutboxService (queued writes)
+   │
+   ▼
+Spring Boot REST API (/api/v1)
+   │
+   ├──▶ PostgreSQL + PostGIS (Liquibase-managed schema)
+   └──▶ RustFS (listing image object storage)
+```
+
+* **Auth state controls routing:** signed-out users see onboarding/login; signed-in users without an organisation profile are sent to organisation setup; users with a profile land in the donor or NGO shell.
+* **Reads are cache-first when offline:** repositories return cached data when a request fails with a transient/offline error, while network failures never silently discard an active session.
+* **Writes are optimistic:** offline-capable actions update the local cache immediately and enqueue an outbox row. The sync coordinator drains queued rows when connectivity returns, on resume, on sign-in, or when the user triggers a manual sync.
 
 ---
 
 ## Backend API Structure
 
-The API is organised around the application's primary resources:
+All API routes are prefixed with `/api/v1`.
 
 ```text
 /api/v1/auth
@@ -237,12 +168,27 @@ The API is organised around the application's primary resources:
 /api/v1/ngos
 /api/v1/listings
 /api/v1/claims
+/api/v1/ratings
 /api/v1/notifications
+/api/v1/images
+/api/v1/sync
 ```
 
-### Donor API
+### Highlights by Resource
 
-Examples include:
+**Auth**
+
+```http
+POST /api/v1/auth/register
+POST /api/v1/auth/login
+POST /api/v1/auth/refresh
+GET  /api/v1/auth/me
+POST /api/v1/auth/password-reset/request
+POST /api/v1/auth/password-reset/confirm
+GET  /api/v1/auth/health
+```
+
+**Donors and NGOs**
 
 ```http
 POST /api/v1/donors
@@ -251,205 +197,165 @@ GET  /api/v1/donors/{id}
 PUT  /api/v1/donors/{id}
 GET  /api/v1/donors/me/stats
 GET  /api/v1/donors/{id}/stats
+-- and the matching /api/v1/ngos endpoints
 ```
 
-### Listing API
+**Listings**
 
-The platform supports operations for:
-
-```text
-Creating listings
-Retrieving listings
-Retrieving active listings
-Finding nearby listings
-Updating listings
-Updating listing status
-Deleting listings
-Claiming listings
+```http
+POST   /api/v1/listings
+GET    /api/v1/listings
+GET    /api/v1/listings/active
+GET    /api/v1/listings/mine
+GET    /api/v1/listings/nearby
+GET    /api/v1/listings/{id}
+PUT    /api/v1/listings/{id}
+PUT    /api/v1/listings/{id}/status
+DELETE /api/v1/listings/{id}
+POST   /api/v1/listings/{id}/claim
 ```
+
+**Claims and Ratings**
+
+```http
+POST /api/v1/claims
+GET  /api/v1/claims
+GET  /api/v1/claims/{id}
+PUT  /api/v1/claims/{id}/approve
+PUT  /api/v1/claims/{id}/reject
+PUT  /api/v1/claims/{id}/complete
+POST /api/v1/claims/{id}/cancel
+
+POST /api/v1/ratings
+GET  /api/v1/ratings/user/{userId}
+```
+
+**Notifications**
+
+```http
+POST /api/v1/notifications/devices
+DELETE /api/v1/notifications/devices
+GET /api/v1/notifications
+GET /api/v1/notifications/unread-count
+PUT /api/v1/notifications/{id}/read
+PUT /api/v1/notifications/read-all
+```
+
+**Images and Sync**
+
+```http
+POST   /api/v1/images/upload
+GET    /api/v1/images/view/{objectKey}
+GET    /api/v1/images/url
+DELETE /api/v1/images/{objectKey}
+
+GET /api/v1/sync/snapshot
+```
+
+Idempotency is supported through the `Idempotency-Key` request header on write endpoints, which the mobile outbox uses to safely retry queued actions.
 
 ---
 
 ## Database and Data Migration
 
-Database schema changes are managed using **Liquibase**.
+Backend schema changes are managed with **Liquibase** changelogs in `Backend/src/main/resources/db/changes/`:
 
-Instead of relying on manually modifying the database whenever the application changes, database changes are represented as version-controlled migration scripts.
+```text
+000-enable-postgis.yaml
+001-create-users.yaml
+002-create-donors-ngos.yaml
+003-create-listings.yaml
+004-create-claims.yaml
+005-create-notifications.yaml
+006-create-listing-images.yaml
+007-create-ratings.yaml
+008-rating-constraints.yaml
+009-password-reset.yaml
+010-device-tokens.yaml
+011-sync.yaml
+```
 
-This provides a more controlled approach to database evolution.
+Applied changelogs are never edited; new schema changes are added as new changelogs. Liquibase creates/updates the schema on startup and Hibernate validates it with `ddl-auto: validate`.
 
-The migration process allows the project to:
-
-* Track database changes.
-* Version schema modifications.
-* Apply changes consistently across environments.
-* Keep database structure aligned with application development.
-* Reduce dependency on manual database changes.
-
-Liquibase became particularly important as the project moved from its initial development stage into a more structured backend and database implementation.
+On the mobile side, cache schema changes are managed through Drift migrations in `frontend/lib/data/cache/local_cache.dart`.
 
 ---
 
 ## Security
 
-The backend uses authentication and role-based authorisation.
-
-Authenticated requests use JWT access tokens.
-
-The system distinguishes between users based on their organisation role.
-
-For example:
-
-```text
-DONOR
-  ├── Manage donor profile
-  ├── Create donations
-  └── Manage donations
-
-NGO
-  └── Discover and interact with available donations
-```
-
-Backend endpoints are protected according to the user's permissions and role.
-
----
-
-## Donor Workflow
-
-The current donor workflow is designed around a simple sequence:
-
-```text
-Register
-   ↓
-Login
-   ↓
-Organisation Setup
-   ↓
-Donor Dashboard
-   ↓
-Create Donation
-   ↓
-Add Food Details
-   ↓
-Add Expiry & Description
-   ↓
-Add Pickup Information
-   ↓
-Capture / Select Images
-   ↓
-Review
-   ↓
-Publish Donation
-```
-
-After publishing, the donor can monitor their donations through the application.
-
----
-
-## Project Goals
-
-The long-term goal is to create a platform that makes food redistribution more structured and accessible.
-
-The project aims to demonstrate how software engineering can be applied to a real-world problem involving:
-
-* Food waste reduction
-* Community support
-* Organisation coordination
-* Data management
-* Location-based services
-* Mobile application development
-* Secure REST APIs
-* Database versioning
-* Role-based systems
-
----
-
-## What I Am Learning
-
-This project has provided practical experience across multiple areas of software development, including:
-
-* REST API design
-* Spring Boot development
-* JWT authentication
-* Role-based authorisation
-* PostgreSQL database design
-* Database migrations with Liquibase
-* Flutter development
-* Riverpod state management
-* GoRouter navigation
-* Mobile camera and image handling
-* Geolocation
-* API integration
-* Git-based development
-* Incremental software development
-* Frontend technology migration
-
-One of the most valuable aspects of the project has been learning that software development is not only about implementing features. It also involves making architectural decisions, managing change, maintaining data integrity, and adapting when an existing technical approach is no longer the best fit.
-
----
-
-## Future Improvements
-
-Planned improvements include:
-
-* Complete NGO functionality
-* Enhanced donation discovery
-* Improved claim management
-* Donation detail screens
-* Push notifications
-* Improved location-based discovery
-* Rating and review functionality
-* Enhanced donor impact analytics
-* Improved error handling
-* Additional security and authorisation checks
-* Production deployment
-* Automated testing
-* CI/CD improvements
+* **JWT sessions** — short-lived access tokens (15 minutes by default) and longer refresh tokens (7 days by default); refresh is single-flight on the client and rejected refresh tokens clear the stored session.
+* **Token storage** — tokens and the offline session snapshot are stored with `flutter_secure_storage`, never in `SharedPreferences`. Legacy plain-text tokens are migrated once and removed.
+* **Encrypted offline cache** — each user has a separate SQLCipher-encrypted database; the 256-bit key lives only in secure storage and the build refuses to create an unencrypted database if SQLCipher is unavailable.
+* **Local data cleanup** — explicit logout removes all cached databases, keys, staged media, and the session snapshot; account switches remove the previous user's cache files and keys.
+* **Password reset** — short-lived codes with attempt limits, rate-limited requests, and email delivery through Resend in production (console output only in local development).
+* **Push registration** — device tokens are tied to the authenticated user and unregistered on sign-out (best-effort).
+* **Secrets** — environment variables are loaded from `Backend/.env` (never committed); Firebase service-account keys live outside the repository and are mounted read-only for deployment.
+* **Role-based authorisation** — endpoints are protected according to the authenticated user's role.
 
 ---
 
 ## Project Structure
 
-A simplified view of the project is:
-
 ```text
-FoodRescue/
-│
+food-rescue-mobile/
 ├── Backend/
-│   ├── src/
-│   │   └── main/
-│   │       ├── java/
-│   │       └── resources/
-│   │
+│   ├── src/main/java/com/foodrescue/Backend/
+│   │   ├── config/          # Security, JWT, storage, Firebase, mail configuration
+│   │   ├── controller/      # REST controllers
+│   │   ├── dto/             # Request/response DTOs
+│   │   ├── entity/          # JPA entities and enums
+│   │   ├── repository/      # Spring Data repositories
+│   │   ├── security/        # JWT filters/services and rate limiting
+│   │   ├── service/         # Business logic, sync, idempotency, storage
+│   │   └── listener/        # Async email/notification listeners
+│   ├── src/main/resources/
+│   │   ├── application.yml
+│   │   ├── application-prod.yml
+│   │   └── db/              # Liquibase changelogs and changes
+│   ├── docker-compose.yml   # PostgreSQL (PostGIS) + RustFS for local dev
+│   ├── Dockerfile
 │   └── pom.xml
 │
-└── frontend/
-    ├── lib/
-    │   ├── core/
-    │   ├── models/
-    │   ├── providers/
-    │   ├── repositories/
-    │   ├── screens/
-    │   ├── services/
-    │   └── router.dart
-    │
-    └── pubspec.yaml
+├── frontend/
+│   ├── lib/
+│   │   ├── core/            # Config, errors, storage, theme, utils
+│   │   ├── data/cache/      # Drift database and local cache
+│   │   ├── models/          # API and domain models
+│   │   ├── providers/       # Riverpod providers
+│   │   ├── repositories/    # API + cache-backed repositories
+│   │   ├── screens/         # Auth, donor, NGO, notifications, splash
+│   │   ├── services/        # API, cache, outbox, sync, push, location
+│   │   ├── widgets/         # Shared UI components
+│   │   ├── main.dart
+│   │   └── router.dart
+│   ├── test/                # Unit, repository, and widget tests
+│   └── pubspec.yaml
+│
+├── deploy/                  # Oracle Cloud VM Docker Compose + Caddy config
+└── README.md
 ```
 
 ---
 
 ## Getting Started
 
+### Prerequisites
+
+* Java 21 (or use the Maven wrapper)
+* Docker Desktop / Docker Engine with Compose
+* Flutter SDK (Dart `>=3.5.0 <4.0.0`)
+* Android Studio / Android SDK (for running on an Android device or emulator)
+
 ### Backend
 
-Clone the repository and start the local infrastructure (PostgreSQL with PostGIS and RustFS for images):
+Start the local infrastructure (PostgreSQL with PostGIS and RustFS for images):
 
 ```bash
 cd Backend
 docker compose up -d
 ```
 
-Create `Backend/.env` from `Backend/.env.example` and fill in the values. At minimum the backend needs:
+Create `Backend/.env` from `Backend/.env.example` and fill in the required values:
 
 ```text
 DB_URL=jdbc:postgresql://localhost:5432/foodrescue
@@ -458,7 +364,7 @@ DB_PASSWORD=dev
 JWT_SECRET=<base64-encoded secret of at least 32 bytes>
 ```
 
-Generate a secret with `openssl rand -base64 48`. Set these as environment variables in IntelliJ's run configuration (EnvFile plugin can load `Backend/.env`) or export them in your shell before running:
+Generate a secret with `openssl rand -base64 48`. The backend reads these as environment variables — load `Backend/.env` in IntelliJ (for example with the EnvFile plugin) or export them in your shell before running:
 
 ```bash
 ./mvnw spring-boot:run
@@ -470,45 +376,94 @@ On Windows:
 mvnw.cmd spring-boot:run
 ```
 
-Liquibase creates the schema on startup and Hibernate validates it (`ddl-auto: validate`). If you previously ran an older database, reset it with `docker compose down -v && docker compose up -d` in `Backend/`.
+The API starts on `http://localhost:8080/api/v1`. Liquibase creates the schema on startup and Hibernate validates it (`ddl-auto: validate`). If you previously ran an older schema, reset the local database with:
+
+```bash
+docker compose down -v && docker compose up -d
+```
+
+Optional features:
+
+* **Password reset email** — leave `RESEND_API_KEY` blank locally and the 6-digit code is printed to the backend console. Set `RESEND_API_KEY` and `EMAIL_FROM` to send real email.
+* **Push notifications** — set `GOOGLE_APPLICATION_CREDENTIALS` to a local Firebase service-account JSON path. If unset, push is disabled and in-app notifications still work.
 
 Production deployment (Oracle Cloud Always Free VM + Docker Compose + Caddy + RustFS) is documented in [`deploy/README.md`](deploy/README.md).
 
-### Flutter
-
-Navigate to the Flutter project:
+### Flutter App
 
 ```bash
 cd frontend
-```
-
-Install dependencies:
-
-```bash
 flutter pub get
+flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8080/api/v1
 ```
 
-Run the application:
+`API_BASE_URL` overrides the default configured in `lib/core/config/app_config.dart`:
+
+* Android emulator: `http://10.0.2.2:8080/api/v1` (host loopback from the emulator).
+* Physical device: `http://<your-machine-lan-ip>:8080/api/v1` (the phone and computer must be on the same network).
+* Deployed backend: `https://<your-domain>/api/v1`.
+
+If you change Riverpod or Drift definitions, regenerate the generated files:
 
 ```bash
-flutter run
+dart run build_runner build --delete-conflicting-outputs
 ```
+
+> **Firebase note:** the current Android app uses the temporary application ID `com.example.food_rescue_mobile` with a development Firebase project. It will be replaced with the production application ID and Firebase configuration in M5.
+
+### Running Tests
+
+Backend:
+
+```bash
+cd Backend
+./mvnw test
+```
+
+Windows:
+
+```bash
+mvnw.cmd test
+```
+
+Frontend:
+
+```bash
+cd frontend
+flutter analyze
+flutter test
+```
+
+The Flutter test suite covers auth/session refresh, offline cache and encryption, outbox queueing and sync, conflict handling, repository cache fallback, notifications/push, ratings, password reset, and donor/NGO widget flows.
 
 ---
 
 ## Project Status
 
-**Status:** In Development
+**Status:** v1 feature-complete — deployment and production hardening in progress.
 
-**Backend:** Spring Boot + PostgreSQL
+**Implemented:**
 
-**Mobile:** Flutter
+* Backend: auth (JWT refresh, password reset), donor/NGO profiles and stats, listings with PostGIS nearby search and image storage, claims lifecycle, ratings, notifications and FCM push, device tokens, sync snapshot, idempotent write support, Liquibase schema, backend tests.
+* Mobile: branded donor and NGO experiences, organisation onboarding, offline encrypted cache, snapshot sync, durable outbox with temp-ID remapping and conflict review, offline session handling, password reset, push notifications (Android), nearby map, ratings, notifications, and tests.
 
-**Database Migration:** Liquibase
+**Known limitations / next milestones:**
 
-**Authentication:** JWT
+* Backend is not yet deployed to the Oracle Cloud VM/domain; deployment configuration is prepared in [`deploy/`](deploy/README.md).
+* Real password-reset email delivery requires a verified sending domain with Resend. Local development prints codes to the backend console.
+* iOS push notifications (APNs) are not configured yet; Android push works with the temporary Firebase project.
+* Firebase app/config swap to the production project is planned for M5.
+* On-device offline verification still needs a physical Android device run.
+* Automated backups, uptime alerting, and CI/CD pipeline are still to be added.
+* Offline logout does not retry push-device unregistration until the device reconnects.
 
-**Primary Roles:** Donor / NGO
+**Future improvements:**
+
+* Complete production deployment and monitoring.
+* Swap in production Firebase configuration and add iOS APNs.
+* Expand automated backend integration tests and CI/CD pipelines.
+* Add offsite backup and restore drills for PostgreSQL and RustFS.
+* Further polish analytics, map clustering, and notification preferences.
 
 ---
 
@@ -518,4 +473,10 @@ flutter run
 
 Software Developer | ICT: Application Development
 
-This project is being developed as a practical software engineering project focused on solving a real-world food redistribution problem through technology.
+This project is developed as a practical software engineering project focused on solving a real-world food redistribution problem through technology.
+
+---
+
+## License
+
+Licensed under the Apache License, Version 2.0. See [`LICENSE`](LICENSE) for details.
