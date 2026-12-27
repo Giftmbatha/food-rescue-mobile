@@ -461,7 +461,7 @@ cd frontend
 powershell -NoProfile -ExecutionPolicy Bypass -File tool/generate_android_icons.ps1
 ```
 
-> **Firebase note:** the current Android app uses the temporary application ID `com.example.food_rescue_mobile` with a development Firebase project. It will be replaced with the production application ID and Firebase configuration in M5.
+> **Firebase note:** the Android app uses the permanent application ID `za.co.foodrescue.app` with Firebase project `food-rescue-eb0e0`. `frontend/android/app/google-services.json` configures the client SDK for that package; backend push additionally needs `GOOGLE_APPLICATION_CREDENTIALS` pointing at a Firebase service-account JSON (never committed).
 
 ### Running Tests
 
