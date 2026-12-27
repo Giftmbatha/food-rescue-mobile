@@ -92,13 +92,13 @@ Food Rescue closes that gap in one Android app:
 
 | Mobile | Backend | Infrastructure |
 | --- | --- | --- |
-| Flutter · Dart · Riverpod · GoRouter · Drift + SQLCipher · Firebase Messaging | Java 21 · Spring Boot · Spring Security (JWT) · PostgreSQL + PostGIS · Liquibase · RustFS · FCM · Resend | Docker Compose · Caddy · GitHub Actions · GHCR |
+| Flutter · Dart · Riverpod · GoRouter · Drift + SQLCipher · flutter_map · Firebase Messaging | Java 21 · Spring Boot 4.1 · Spring Security (JWT) · Spring Data JPA · PostgreSQL 16 + PostGIS · Liquibase · RustFS · FCM · Resend | Docker Compose · Caddy · Oracle Cloud VM · GitHub Actions · GHCR |
 
 ## Architecture
 
 ![Food Rescue architecture](frontend/assets/images/architecture.png)
 
-The Flutter app is offline-first: repositories read from and write to an encrypted local database and an outbox, while a sync coordinator keeps it in step with the Spring Boot API. Backend data lives in PostgreSQL with PostGIS, listing images in RustFS, and schema changes are managed by Liquibase.
+The Flutter app is offline-first: repositories read from and write to an encrypted Drift/SQLCipher database and a durable outbox, while a sync coordinator keeps it in step with the Spring Boot API. HTTPS from the app terminates at Caddy, the only container exposed on the Oracle Cloud VM. The Spring Boot 4.1 API handles auth, listings, claims, ratings, notifications and snapshot sync against PostgreSQL 16 + PostGIS (schema managed by Liquibase), stores listing images in RustFS via the MinIO client, and uses Spring events to send FCM push notifications and Resend password-reset emails. There is no RabbitMQ or Redis — notifications and email run through Spring events, and rate limiting is in-memory per instance.
 
 The full request lifecycle, API reference and data model notes live in the [development guide](docs/DEVELOPMENT.md).
 

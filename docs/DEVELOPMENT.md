@@ -93,43 +93,42 @@ The Flutter app is designed to remain usable without a connection:
 ### Backend
 
 * Java 21
-* Spring Boot
-* Spring Security (JWT + method security)
-* Spring Data JPA / Hibernate (`ddl-auto: validate`)
-* PostgreSQL with PostGIS
+* Spring Boot 4.1 (Spring MVC, Spring Data JPA / Hibernate with `ddl-auto: validate`, Actuator)
+* Spring Security (JWT + method security); login, registration and password-reset rate limits are in-memory per instance (no Redis)
+* PostgreSQL 16 with PostGIS for nearby search
 * Liquibase migrations
-* RustFS (S3-compatible object storage) for listing images
-* Firebase Cloud Messaging HTTP v1 for push
-* Resend for password-reset email
+* Spring events with async listeners for notification and password-reset email work (no message broker)
+* RustFS (S3-compatible object storage via the MinIO Java client) for listing images
+* Firebase Admin SDK for Firebase Cloud Messaging HTTP v1 push
+* Resend HTTP API for password-reset email
 * Maven wrapper (`mvnw` / `mvnw.cmd`)
 
 ### Frontend
 
-* Flutter / Dart
+* Flutter / Dart (Android-first; iOS planned)
 * Riverpod (`flutter_riverpod`) with generated providers
 * GoRouter
 * Drift (SQLite) with SQLCipher encryption
 * `flutter_secure_storage`
-* `connectivity_plus`
-* `http`
+* `connectivity_plus`, `http`
 * `flutter_map` + `latlong2` + `geolocator`
-* `image_picker`
+* `image_picker`, `cached_network_image` / `flutter_cache_manager`
 * Firebase Messaging + `flutter_local_notifications`
-* `cached_network_image` / `flutter_cache_manager`
 
 ### Development and Operations
 
-* Git and GitHub
+* Git and GitHub (public repository; APKs are published through GitHub Releases)
 * Docker / Docker Compose
 * Maven, Flutter SDK
 * PostgreSQL + PostGIS container and RustFS container for local development
-* Caddy-based deployment configuration in [`deploy/`](../deploy/README.md)
+* GitHub Actions workflows in [`.github/workflows/`](../.github/workflows/) and a multi-arch GHCR backend image
+* Caddy 2 (TLS + reverse proxy) on the Oracle Cloud Always Free VM via [`deploy/`](../deploy/README.md) — deployment pending
 
 ---
 
 ## Architecture
 
-The project follows a client-server architecture.
+The project follows a client-server architecture built for offline-first mobile use.
 
 ![architecture.png](../frontend/assets/images/architecture.png)
 
@@ -138,23 +137,32 @@ The project follows a client-server architecture.
 ```text
 Flutter screens
    │
-Riverpod providers
+Riverpod providers + GoRouter
    │
-Repositories ──▶ LocalCacheService (encrypted Drift DB)
+Repositories ──▶ LocalCacheService (encrypted Drift + SQLCipher DB)
    │                    ▲
    ▼                    │
-ApiService ◀── SyncCoordinator ──▶ OutboxService (queued writes)
+ApiService ◀── SyncCoordinator ──▶ OutboxService (queued writes + staged photos)
    │
+   ▼  HTTPS · JSON · bearer JWT (/api/v1)
+Caddy 2 — TLS termination + reverse proxy        ── Oracle Cloud VM
+   │  HTTP :8080 · private Docker network
    ▼
-Spring Boot REST API (/api/v1)
-   │
-   ├──▶ PostgreSQL + PostGIS (Liquibase-managed schema)
-   └──▶ RustFS (listing image object storage)
+Spring Boot 4.1 REST API (Java 21)
+   ├──▶ PostgreSQL 16 + PostGIS (Liquibase-managed schema)
+   ├──▶ RustFS (listing images via MinIO client)
+   ├──▶ Spring events ──▶ Firebase Cloud Messaging (push)
+   │                  └──▶ Resend (password-reset email)
+   └── in-memory rate limiting (no Redis)
 ```
 
 * **Auth state controls routing:** signed-out users see onboarding/login; signed-in users without an organisation profile are sent to organisation setup; users with a profile land in the donor or NGO shell.
 * **Reads are cache-first when offline:** repositories return cached data when a request fails with a transient/offline error, while network failures never silently discard an active session.
 * **Writes are optimistic:** offline-capable actions update the local cache immediately and enqueue an outbox row. The sync coordinator drains queued rows when connectivity returns, on resume, on sign-in, or when the user triggers a manual sync.
+* **Self-hosted runtime:** on the Oracle Cloud Always Free VM, Docker Compose runs Caddy, the backend, PostgreSQL + PostGIS and RustFS on a private bridge network; only Caddy publishes ports 80/443.
+* **No message broker or Redis:** push notifications and password-reset emails are dispatched by Spring events with async listeners, and auth rate limits are kept in memory per backend instance. Listing images are stored in RustFS (S3-compatible) rather than AWS S3.
+* **External services:** Firebase Cloud Messaging (HTTP v1) delivers push notifications, Resend sends password-reset emails, and the Flutter app loads OpenStreetMap tiles directly via `flutter_map` (falling back to the cached listing list if tiles fail).
+* **Deployment status:** the production VM, domain/TLS and Resend sender verification are still pending; see [`deploy/README.md`](../deploy/README.md).
 
 ---
 
