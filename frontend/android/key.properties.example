@@ -1,0 +1,9 @@
+# Copy this file to android/key.properties (gitignored) and fill in real values.
+# Never commit key.properties or the keystore file itself.
+#
+# storeFile is resolved relative to frontend/android/ unless it is an absolute path.
+# The example below expects the keystore at frontend/android/upload-keystore.jks.
+storeFile=upload-keystore.jks
+storePassword=change-me
+keyAlias=upload
+keyPassword=change-me
