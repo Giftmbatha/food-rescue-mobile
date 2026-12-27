@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Native launch screen shown before Flutter draws its first frame. -->
+<!-- Native launch screen shown before Flutter draws its first frame
+     (Android 5.0 - 11). Matches the in-app splash: brand green
+     background with the Food Rescue logo centred. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@color/launch_background" />
 
     <item>
         <bitmap
             android:gravity="center"
-            android:src="@mipmap/ic_launcher" />
+            android:src="@drawable/launch_logo" />
     </item>
 </layer-list>
