@@ -409,6 +409,13 @@ If you change Riverpod or Drift definitions, regenerate the generated files:
 dart run build_runner build --delete-conflicting-outputs
 ```
 
+The Android launcher icons (legacy, round and adaptive) and the splash logo are generated from `assets/images/food-rescue-logo.PNG`. Re-run this after changing the logo, and keep `ic_launcher_background` in `android/app/src/main/res/values/colors.xml` in sync with the amber colour it prints:
+
+```powershell
+cd frontend
+powershell -NoProfile -ExecutionPolicy Bypass -File tool/generate_android_icons.ps1
+```
+
 > **Firebase note:** the current Android app uses the temporary application ID `com.example.food_rescue_mobile` with a development Firebase project. It will be replaced with the production application ID and Firebase configuration in M5.
 
 ### Running Tests

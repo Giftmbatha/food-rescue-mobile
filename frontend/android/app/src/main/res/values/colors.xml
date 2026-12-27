@@ -2,4 +2,7 @@
 <resources>
     <!-- Brand background shown by the OS before Flutter draws its first frame. -->
     <color name="launch_background">#11522F</color>
+    <!-- Amber of the app logo; background layer of the adaptive launcher icon.
+         Keep in sync with the amber printed by tool/generate_android_icons.ps1. -->
+    <color name="ic_launcher_background">#9A550B</color>
 </resources>
