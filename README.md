@@ -488,6 +488,43 @@ flutter test
 
 The Flutter test suite covers auth/session refresh, offline cache and encryption, outbox queueing and sync, conflict handling, repository cache fallback, notifications/push, ratings, password reset, and donor/NGO widget flows.
 
+### Continuous Integration
+
+GitHub Actions workflows live in [`.github/workflows/`](.github/workflows/):
+
+| Workflow | Trigger | What it does |
+| --- | --- | --- |
+| `backend-tests.yml` | PRs, pushes to `main`, manual | Starts PostGIS and RustFS from `Backend/docker-compose.yml`, then runs `mvnw -B verify`. |
+| `frontend.yml` | PRs, pushes to `main`, manual | Runs `flutter pub get`, `flutter analyze`, `flutter test`; then builds a signed release AAB. |
+| `backend-image.yml` | Pushes to `main`, `v*` tags, manual | Builds the backend image for `linux/amd64` and `linux/arm64` (Oracle Ampere) and pushes it to `ghcr.io/<owner>/food-rescue-backend`. |
+
+**Android signing secrets (repository → Settings → Secrets and variables → Actions):**
+
+| Secret | Value |
+| --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | Base64 of `frontend/android/upload-keystore.jks`. |
+| `ANDROID_KEYSTORE_PASSWORD` | `storePassword` from `frontend/android/key.properties`. |
+| `ANDROID_KEY_ALIAS` | `keyAlias` from `frontend/android/key.properties` (`upload`). |
+| `ANDROID_KEY_PASSWORD` | `keyPassword` from `frontend/android/key.properties`. |
+
+Generate the keystore base64 locally (do not paste it anywhere except the GitHub secret field):
+
+```powershell
+# PowerShell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("frontend/android/upload-keystore.jks")) | Set-Clipboard
+```
+
+```bash
+# bash
+base64 -w0 frontend/android/upload-keystore.jks
+```
+
+When `ANDROID_KEYSTORE_BASE64` is set, the frontend workflow signs the release AAB with the upload key and uploads it as the `food-rescue-release-aab` artifact (kept 14 days). When it is not set (for example on fork PRs), the workflow still builds with a throwaway CI keystore, skips the artifact upload and emits a warning; that build must not be uploaded to Play.
+
+**Branch protection for `main` (Settings → Branches/Rulesets):** require pull requests and the status checks `Backend tests / Maven verify`, `Frontend / Analyze and test` and `Frontend / Android release build`. Leave "Require approvals" off while there is a single maintainer (or add yourself as a bypass actor), otherwise you cannot merge your own PRs. `Backend image / Build and push to GHCR` only runs on `main`/tags, so it is not a PR check.
+
+The SSH deploy workflow (M6 `CI-03`) and the iOS compile workflow are intentionally not added yet: deploy waits for the Oracle VM and domain, and iOS waits for the paid Apple Developer account.
+
 ---
 
 ## Project Status
@@ -503,17 +540,16 @@ The Flutter test suite covers auth/session refresh, offline cache and encryption
 
 * Backend is not yet deployed to the Oracle Cloud VM/domain; deployment configuration is prepared in [`deploy/`](deploy/README.md).
 * Real password-reset email delivery requires a verified sending domain with Resend. Local development prints codes to the backend console.
-* iOS push notifications (APNs) are not configured yet; Android push works with the temporary Firebase project.
-* Firebase app/config swap to the production project is planned for M5.
-* On-device offline verification still needs a physical Android device run.
-* Automated backups, uptime alerting, and CI/CD pipeline are still to be added.
+* iOS push notifications (APNs) are not configured yet; Android push uses Firebase project `food-rescue-eb0e0`.
+* On-device offline verification and live FCM delivery still need a physical Android device run.
+* Automated backups, uptime alerting, and the SSH deploy workflow are still to be added.
 * Offline logout does not retry push-device unregistration until the device reconnects.
 
 **Future improvements:**
 
 * Complete production deployment and monitoring.
-* Swap in production Firebase configuration and add iOS APNs.
-* Expand automated backend integration tests and CI/CD pipelines.
+* Add iOS APNs once the Apple Developer account is active.
+* Expand automated backend integration tests and add the deploy workflow once the Oracle VM is provisioned.
 * Add offsite backup and restore drills for PostgreSQL and RustFS.
 * Further polish analytics, map clustering, and notification preferences.
 
