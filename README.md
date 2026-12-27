@@ -427,6 +427,27 @@ flutter build appbundle --release --dart-define=APP_ENV=prod
 
 Cleartext HTTP is allowed only by the debug manifest (`android/app/src/debug/AndroidManifest.xml`). The main manifest sets `android:usesCleartextTraffic="false"`, so release builds are HTTPS-only at the platform level as well.
 
+#### Android release signing
+
+Release builds are signed with a local upload key. The keystore and passwords are never committed: `frontend/android/.gitignore` ignores `key.properties`, `*.jks` and `*.keystore`.
+
+One-time setup, from `frontend/android/`:
+
+```bash
+keytool -genkeypair -v -keystore upload-keystore.jks -storetype PKCS12 -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+```
+
+Then copy `key.properties.example` to `key.properties` and fill in `storeFile`, `storePassword`, `keyAlias` (keep `upload` to match the command above) and `keyPassword`. `storeFile` is resolved relative to `frontend/android/` unless it is absolute. Back up the keystore and passwords somewhere safe, and enrol in Play App Signing when creating the app in Play Console.
+
+Build a signed Android App Bundle:
+
+```bash
+cd frontend
+flutter build appbundle --release
+```
+
+Release builds fail with a clear error when `key.properties` is missing and never fall back to the debug key. Debug builds keep using the debug key and do not need the upload keystore.
+
 If you change Riverpod or Drift definitions, regenerate the generated files:
 
 ```bash
