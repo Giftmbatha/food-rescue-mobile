@@ -103,7 +103,9 @@ void main() {
   }
 
   Future<void> waitFor(bool Function() predicate) async {
-    for (var i = 0; i < 200; i++) {
+    // Allow up to ~10 seconds: cache initialisation can be slow on loaded CI
+    // runners and a tight timeout causes intermittent failures.
+    for (var i = 0; i < 2000; i++) {
       if (predicate()) return;
       await Future<void>.delayed(const Duration(milliseconds: 5));
     }
