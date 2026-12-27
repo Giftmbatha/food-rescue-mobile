@@ -1,4 +1,4 @@
-package com.example.food_rescue_mobile
+package za.co.foodrescue.app
 
 import io.flutter.embedding.android.FlutterActivity
 

@@ -128,7 +128,7 @@ class PickupLocationCard extends StatelessWidget {
                         urlTemplate:
                             'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                         userAgentPackageName:
-                            'com.example.food_rescue_mobile',
+                            'za.co.foodrescue.app',
                       ),
                       MarkerLayer(
                         markers: [
@@ -314,7 +314,7 @@ class _PickupMapPage extends StatelessWidget {
             urlTemplate:
                 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
             userAgentPackageName:
-                'com.example.food_rescue_mobile',
+                'za.co.foodrescue.app',
           ),
           MarkerLayer(
             markers: [

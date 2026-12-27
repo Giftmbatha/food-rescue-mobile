@@ -336,7 +336,7 @@ class _NearbyMapScreenState
               urlTemplate:
                   'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
               userAgentPackageName:
-                  'com.example.food_rescue_mobile',
+                  'za.co.foodrescue.app',
               errorTileCallback: (_, __, ___) => _handleTileError(),
             ),
             MarkerLayer(
