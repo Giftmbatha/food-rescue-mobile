@@ -1,569 +1,114 @@
-# Food Rescue Platform
+<p align="center">
+  <img src="docs/readme/logo.png" width="150" alt="Food Rescue logo" />
+</p>
 
-A digital platform that connects food donors with non-governmental organisations (NGOs) and makes it easy to redistribute surplus food to communities that need it.
+<h1 align="center">Food Rescue</h1>
 
-The repository contains a Spring Boot REST API and a Flutter mobile application built around an offline-first workflow.
+<p align="center">
+  <strong>Share surplus. Feed communities.</strong><br />
+  A mobile platform that connects food donors with NGOs to rescue surplus food and get it to people who need it.
+</p>
 
----
+<p align="center">
+  <a href="https://github.com/Giftmbatha/food-rescue-mobile/actions/workflows/frontend.yml"><img src="https://github.com/Giftmbatha/food-rescue-mobile/actions/workflows/frontend.yml/badge.svg?branch=main" alt="Frontend CI" /></a>
+  <a href="https://github.com/Giftmbatha/food-rescue-mobile/actions/workflows/backend-tests.yml"><img src="https://github.com/Giftmbatha/food-rescue-mobile/actions/workflows/backend-tests.yml/badge.svg?branch=main" alt="Backend tests" /></a>
+  <a href="https://github.com/Giftmbatha/food-rescue-mobile/releases/latest"><img src="https://img.shields.io/github/v/release/Giftmbatha/food-rescue-mobile?display_name=tag&sort=semver" alt="Latest release" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue.svg" alt="Apache 2.0 license" /></a>
+  <img src="https://img.shields.io/badge/Android-3DDC84?logo=android&logoColor=white" alt="Android" />
+  <img src="https://img.shields.io/badge/iOS-planned-lightgrey?logo=apple&logoColor=white" alt="iOS planned" />
+</p>
 
-## Overview
+<p align="center">
+  <a href="https://github.com/Giftmbatha/food-rescue-mobile/releases/latest">
+    <img src="https://img.shields.io/badge/Download%20APK-Releases-2ea44f?style=for-the-badge&logo=android&logoColor=white" alt="Download APK" />
+  </a>
+</p>
 
-Food waste is a significant social and environmental problem. Restaurants, supermarkets, farms, bakeries, hotels, and other food-related organisations can have surplus food that is still suitable for consumption but no efficient way to redistribute it.
-
-At the same time, NGOs and community organisations often need access to food donations but may struggle to discover available donations, coordinate collections, and manage the donation process.
-
-Food Rescue addresses this by providing a centralised system where donors publish available food, NGOs discover and claim it, and both sides track the donation from listing through pickup.
-
----
-
-## Key Features
-
-### Authentication and Onboarding
-
-* Email/password registration and login for `DONOR` and `NGO` roles.
-* JWT access tokens and refresh tokens (refresh tokens are invalidated on password reset); tokens are stored in the platform secure store (Android Keystore / iOS Keychain).
-* Password reset with a short-lived 6-digit code delivered by email (Resend) or printed to the backend console in local development.
-* Rate limiting on login, registration, and password-reset attempts.
-* Step-by-step organisation onboarding after registration, with role-based routing between the donor and NGO experiences.
-
-### Donor Features
-
-* Dashboard with donation activity and impact statistics.
-* Create donation listings with photos, category, quantity, expiry date, pickup address/coordinates, pickup window, and partial-claim support.
-* Edit and delete listings, and manage listing status (`AVAILABLE`, `CLAIMED`, `COMPLETED`, `EXPIRED`).
-* Review incoming claims and approve, reject, or complete them (with an optional response message).
-* Profile editing and donor statistics.
-* Notification centre and sync queue.
-
-### NGO Features
-
-* Discover food donations with search, category filters, and a nearby view.
-* Map of nearby listings, with a cached-list fallback when map tiles cannot be loaded.
-* View listing details and claim available food with a proposed pickup time and message.
-* Manage claims: cancel a pending claim, view approved/completed claims, and rate the other party after a completed pickup.
-* Profile editing and NGO statistics.
-* Notification centre and sync queue.
-
-### Claims and Ratings
-
-Claims move through a defined lifecycle:
-
-```text
-PENDING ──▶ APPROVED ──▶ COMPLETED
-   │            └──────▶ EXPIRED
-   ├──▶ REJECTED
-   └──▶ CANCELLED
-```
-
-* Only the donor can approve or reject a pending claim.
-* Only the NGO can cancel a pending claim; once approved, a claim is binding.
-* After a completed pickup, each participant can rate the other organisation once.
-
-### Notifications and Push
-
-* In-app notification centre with unread counts and mark-as-read / mark-all-read.
-* Device registration for Firebase Cloud Messaging push notifications on Android.
-* Push delivery is optional: the backend still starts with push disabled, and in-app notifications keep working when Firebase credentials are absent.
-
-### Offline-First Mobile Experience
-
-The Flutter app is designed to remain usable without a connection:
-
-* **Encrypted read cache** — a per-user Drift (SQLite) database encrypted with SQLCipher. Each user gets a separate encrypted database and a 256-bit key held in secure storage.
-* **Snapshot sync** — `GET /api/v1/sync/snapshot` refreshes listings, claims, notifications, profiles, and statistics on launch, sign-in, resume, and reconnect.
-* **Durable outbox** — offline writes are applied optimistically and queued: listing create/update/delete, claim create/cancel/approve/reject/complete, rating create, donor/NGO profile updates, and notification read/read-all.
-* **Photo staging** — selected images are copied into app-private storage so queued listing uploads survive OS cleanup of temporary camera/gallery files.
-* **Dependency handling** — offline-created listings and claims receive temporary IDs that are remapped into dependent queued actions (for example a claim on a listing created offline).
-* **Idempotent sync** — queued writes carry idempotency keys and drain in FIFO order through a single-flight coordinator.
-* **Conflict handling** — a `409 STALE_WRITE` keeps the server version and marks the queued action failed for user review in the sync queue UI (retry or discard).
-* **Sync queue UI** — donor and NGO screens show pending, failed, and offline states with retry/discard controls.
-* **Offline session** — a minimal session snapshot in secure storage keeps a signed-in user signed in across cold starts with no connectivity. The session is refreshed when connectivity returns or the app resumes, and tokens are only cleared on a definitive server rejection.
-* **Local data hygiene** — explicit logout wipes every cache database/key, staged outbox photo, and the session snapshot. Session expiry keeps encrypted cache/outbox data for same-user re-login; signing in as a different account purges the previous user's cache files, keys, and orphaned staged media. Corrupt or unreadable cache files are discarded and recreated with a fresh key on next open.
-
-### Location Support
-
-* Geographic coordinates for organisation profiles and donation listings.
-* Nearby listing search and a map view (OpenStreetMap tiles via `flutter_map`).
-* Device location support for locating the user during organisation setup or map browsing.
+Signed Android APK releases are published on [GitHub Releases](https://github.com/Giftmbatha/food-rescue-mobile/releases) as `food-rescue.apk`, with a SHA-256 checksum and the matching AAB. The first public release, **v1.0.0**, ships once the production API is live. When installing the APK manually, allow your browser or file manager to install unknown apps.
 
 ---
 
-## Technology Stack
+## Why Food Rescue
 
-### Backend
+Good food is thrown away every day while people nearby go hungry. Restaurants, bakeries, supermarkets and other donors often have surplus food that is still safe to eat, but no simple way to reach the NGOs that could distribute it. NGOs, in turn, need to know what is available, where it is, and when it can be collected.
 
-* Java 21
-* Spring Boot
-* Spring Security (JWT + method security)
-* Spring Data JPA / Hibernate (`ddl-auto: validate`)
-* PostgreSQL with PostGIS
-* Liquibase migrations
-* RustFS (S3-compatible object storage) for listing images
-* Firebase Cloud Messaging HTTP v1 for push
-* Resend for password-reset email
-* Maven wrapper (`mvnw` / `mvnw.cmd`)
+Food Rescue closes that gap in one Android app:
 
-### Frontend
+- **Donors** snap a photo, add a quantity, expiry and pickup window, and publish the listing.
+- **NGOs** discover nearby listings on a list or map, claim what they can collect and coordinate the pickup.
+- **Both sides** approve, complete and rate rescues — and everything keeps working when the signal drops.
 
-* Flutter / Dart
-* Riverpod (`flutter_riverpod`) with generated providers
-* GoRouter
-* Drift (SQLite) with SQLCipher encryption
-* `flutter_secure_storage`
-* `connectivity_plus`
-* `http`
-* `flutter_map` + `latlong2` + `geolocator`
-* `image_picker`
-* Firebase Messaging + `flutter_local_notifications`
-* `cached_network_image` / `flutter_cache_manager`
+## A look inside
 
-### Development and Operations
+<table align="center">
+  <tr>
+    <td align="center" width="50%"><img src="docs/readme/card-donors.jpg" width="290" alt="Snap it. Post it. Rescue it. — donor listing flow" /></td>
+    <td align="center" width="50%"><img src="docs/readme/card-ngos.jpg" width="290" alt="See what's nearby. Claim it in a tap. — NGO claim flow" /></td>
+  </tr>
+  <tr>
+    <td align="center" width="50%"><img src="docs/readme/card-claims.jpg" width="290" alt="Approve. Pick up. Share the joy. — completed pickup and rating" /></td>
+    <td align="center" width="50%"><img src="docs/readme/card-offline.jpg" width="290" alt="No signal? No problem. — offline sync queue" /></td>
+  </tr>
+</table>
 
-* Git and GitHub
-* Docker / Docker Compose
-* Maven, Flutter SDK
-* PostgreSQL + PostGIS container and RustFS container for local development
-* Caddy-based deployment configuration in [`deploy/`](deploy/README.md)
+<p align="center"><em>Promo artwork: UI mockups from the Food Rescue launch video.</em></p>
 
----
+## Features
+
+### For donors
+
+- Post surplus food with a photo, category, quantity, expiry time and pickup window.
+- Review incoming claims, approve or reject them, and mark pickups complete.
+- Track donation activity, impact stats and notifications.
+
+### For NGOs
+
+- Find nearby donations with search, category filters, expiry countdowns and distances.
+- Claim food with a proposed pickup time and message, then manage the claim through pickup.
+- Rate the handover after a completed pickup.
+
+### Offline-first by design
+
+- Encrypted per-user cache (SQLCipher) with an optimistic, durable outbox for listings, claims, ratings and profile updates.
+- Automatic sync when connectivity returns, with photo staging and temporary-ID remapping for actions created offline.
+- Conflicts are kept for review in the sync queue — nothing is overwritten silently.
+- Push notifications (FCM) and an in-app notification centre keep both sides informed.
+
+## Project status
+
+**Current stage: release candidate** — the core product is complete, and production deployment and launch preparation are in progress.
+
+| Area | Status |
+| --- | --- |
+| Android app | ✅ Feature-complete — donor and NGO flows, offline sync, ratings, push notifications, password reset |
+| Backend API | ✅ Feature-complete — auth, listings, claims, ratings, notifications, sync, image storage, FCM |
+| CI | ✅ Backend tests, frontend analyze/test/release build, multi-arch GHCR image |
+| Production API | 🚧 Oracle Cloud VM, domain/TLS and Resend sender verification pending |
+| Android release | 🚧 `v1.0.0` APK will be published after the production API is live |
+| iOS | ⏳ Deferred — requires a paid Apple Developer account and signing/CI |
+| Before store release | ⏳ Account deletion flow, on-device QA and Play closed testing |
+
+## Tech stack
+
+| Mobile | Backend | Infrastructure |
+| --- | --- | --- |
+| Flutter · Dart · Riverpod · GoRouter · Drift + SQLCipher · Firebase Messaging | Java 21 · Spring Boot · Spring Security (JWT) · PostgreSQL + PostGIS · Liquibase · RustFS · FCM · Resend | Docker Compose · Caddy · GitHub Actions · GHCR |
 
 ## Architecture
 
-The project follows a client-server architecture.
+![Food Rescue architecture](frontend/assets/images/architecture.png)
 
-![architecture.png](frontend/assets/images/architecture.png)
+The Flutter app is offline-first: repositories read from and write to an encrypted local database and an outbox, while a sync coordinator keeps it in step with the Spring Boot API. Backend data lives in PostgreSQL with PostGIS, listing images in RustFS, and schema changes are managed by Liquibase.
 
-### High-Level Flow
+The full request lifecycle, API reference and data model notes live in the [development guide](docs/DEVELOPMENT.md).
 
-```text
-Flutter screens
-   │
-Riverpod providers
-   │
-Repositories ──▶ LocalCacheService (encrypted Drift DB)
-   │                    ▲
-   ▼                    │
-ApiService ◀── SyncCoordinator ──▶ OutboxService (queued writes)
-   │
-   ▼
-Spring Boot REST API (/api/v1)
-   │
-   ├──▶ PostgreSQL + PostGIS (Liquibase-managed schema)
-   └──▶ RustFS (listing image object storage)
-```
+## Development
 
-* **Auth state controls routing:** signed-out users see onboarding/login; signed-in users without an organisation profile are sent to organisation setup; users with a profile land in the donor or NGO shell.
-* **Reads are cache-first when offline:** repositories return cached data when a request fails with a transient/offline error, while network failures never silently discard an active session.
-* **Writes are optimistic:** offline-capable actions update the local cache immediately and enqueue an outbox row. The sync coordinator drains queued rows when connectivity returns, on resume, on sign-in, or when the user triggers a manual sync.
-
----
-
-## Backend API Structure
-
-All API routes are prefixed with `/api/v1`.
-
-```text
-/api/v1/auth
-/api/v1/donors
-/api/v1/ngos
-/api/v1/listings
-/api/v1/claims
-/api/v1/ratings
-/api/v1/notifications
-/api/v1/images
-/api/v1/sync
-```
-
-### Highlights by Resource
-
-**Auth**
-
-```http
-POST /api/v1/auth/register
-POST /api/v1/auth/login
-POST /api/v1/auth/refresh
-GET  /api/v1/auth/me
-POST /api/v1/auth/password-reset/request
-POST /api/v1/auth/password-reset/confirm
-GET  /api/v1/auth/health
-```
-
-**Donors and NGOs**
-
-```http
-POST /api/v1/donors
-GET  /api/v1/donors/me
-GET  /api/v1/donors/{id}
-PUT  /api/v1/donors/{id}
-GET  /api/v1/donors/me/stats
-GET  /api/v1/donors/{id}/stats
--- and the matching /api/v1/ngos endpoints
-```
-
-**Listings**
-
-```http
-POST   /api/v1/listings
-GET    /api/v1/listings
-GET    /api/v1/listings/active
-GET    /api/v1/listings/mine
-GET    /api/v1/listings/nearby
-GET    /api/v1/listings/{id}
-PUT    /api/v1/listings/{id}
-PUT    /api/v1/listings/{id}/status
-DELETE /api/v1/listings/{id}
-POST   /api/v1/listings/{id}/claim
-```
-
-**Claims and Ratings**
-
-```http
-POST /api/v1/claims
-GET  /api/v1/claims
-GET  /api/v1/claims/{id}
-PUT  /api/v1/claims/{id}/approve
-PUT  /api/v1/claims/{id}/reject
-PUT  /api/v1/claims/{id}/complete
-POST /api/v1/claims/{id}/cancel
-
-POST /api/v1/ratings
-GET  /api/v1/ratings/user/{userId}
-```
-
-**Notifications**
-
-```http
-POST /api/v1/notifications/devices
-DELETE /api/v1/notifications/devices
-GET /api/v1/notifications
-GET /api/v1/notifications/unread-count
-PUT /api/v1/notifications/{id}/read
-PUT /api/v1/notifications/read-all
-```
-
-**Images and Sync**
-
-```http
-POST   /api/v1/images/upload
-GET    /api/v1/images/view/{objectKey}
-GET    /api/v1/images/url
-DELETE /api/v1/images/{objectKey}
-
-GET /api/v1/sync/snapshot
-```
-
-Idempotency is supported through the `Idempotency-Key` request header on write endpoints, which the mobile outbox uses to safely retry queued actions.
-
----
-
-## Database and Data Migration
-
-Backend schema changes are managed with **Liquibase** changelogs in `Backend/src/main/resources/db/changes/`:
-
-```text
-000-enable-postgis.yaml
-001-create-users.yaml
-002-create-donors-ngos.yaml
-003-create-listings.yaml
-004-create-claims.yaml
-005-create-notifications.yaml
-006-create-listing-images.yaml
-007-create-ratings.yaml
-008-rating-constraints.yaml
-009-password-reset.yaml
-010-device-tokens.yaml
-011-sync.yaml
-```
-
-Applied changelogs are never edited; new schema changes are added as new changelogs. Liquibase creates/updates the schema on startup and Hibernate validates it with `ddl-auto: validate`.
-
-On the mobile side, cache schema changes are managed through Drift migrations in `frontend/lib/data/cache/local_cache.dart`.
-
----
-
-## Security
-
-* **JWT sessions** — short-lived access tokens (15 minutes by default) and longer refresh tokens (7 days by default); refresh is single-flight on the client and rejected refresh tokens clear the stored session.
-* **Token storage** — tokens and the offline session snapshot are stored with `flutter_secure_storage`, never in `SharedPreferences`. Legacy plain-text tokens are migrated once and removed.
-* **Encrypted offline cache** — each user has a separate SQLCipher-encrypted database; the 256-bit key lives only in secure storage and the build refuses to create an unencrypted database if SQLCipher is unavailable.
-* **Local data cleanup** — explicit logout removes all cached databases, keys, staged media, and the session snapshot; account switches remove the previous user's cache files and keys.
-* **Password reset** — short-lived codes with attempt limits, rate-limited requests, and email delivery through Resend in production (console output only in local development).
-* **Push registration** — device tokens are tied to the authenticated user and unregistered on sign-out (best-effort).
-* **Secrets** — environment variables are loaded from `Backend/.env` (never committed); Firebase service-account keys live outside the repository and are mounted read-only for deployment.
-* **Role-based authorisation** — endpoints are protected according to the authenticated user's role.
-
----
-
-## Project Structure
-
-```text
-food-rescue-mobile/
-├── Backend/
-│   ├── src/main/java/com/foodrescue/Backend/
-│   │   ├── config/          # Security, JWT, storage, Firebase, mail configuration
-│   │   ├── controller/      # REST controllers
-│   │   ├── dto/             # Request/response DTOs
-│   │   ├── entity/          # JPA entities and enums
-│   │   ├── repository/      # Spring Data repositories
-│   │   ├── security/        # JWT filters/services and rate limiting
-│   │   ├── service/         # Business logic, sync, idempotency, storage
-│   │   └── listener/        # Async email/notification listeners
-│   ├── src/main/resources/
-│   │   ├── application.yml
-│   │   ├── application-prod.yml
-│   │   └── db/              # Liquibase changelogs and changes
-│   ├── docker-compose.yml   # PostgreSQL (PostGIS) + RustFS for local dev
-│   ├── Dockerfile
-│   └── pom.xml
-│
-├── frontend/
-│   ├── lib/
-│   │   ├── core/            # Config, errors, storage, theme, utils
-│   │   ├── data/cache/      # Drift database and local cache
-│   │   ├── models/          # API and domain models
-│   │   ├── providers/       # Riverpod providers
-│   │   ├── repositories/    # API + cache-backed repositories
-│   │   ├── screens/         # Auth, donor, NGO, notifications, splash
-│   │   ├── services/        # API, cache, outbox, sync, push, location
-│   │   ├── widgets/         # Shared UI components
-│   │   ├── main.dart
-│   │   └── router.dart
-│   ├── test/                # Unit, repository, and widget tests
-│   └── pubspec.yaml
-│
-├── deploy/                  # Oracle Cloud VM Docker Compose + Caddy config
-└── README.md
-```
-
----
-
-## Getting Started
-
-### Prerequisites
-
-* Java 21 (or use the Maven wrapper)
-* Docker Desktop / Docker Engine with Compose
-* Flutter SDK (Dart `>=3.5.0 <4.0.0`)
-* Android Studio / Android SDK (for running on an Android device or emulator)
-
-### Backend
-
-Start the local infrastructure (PostgreSQL with PostGIS and RustFS for images):
-
-```bash
-cd Backend
-docker compose up -d
-```
-
-Create `Backend/.env` from `Backend/.env.example` and fill in the required values:
-
-```text
-DB_URL=jdbc:postgresql://localhost:5432/foodrescue
-DB_USERNAME=dev
-DB_PASSWORD=dev
-JWT_SECRET=<base64-encoded secret of at least 32 bytes>
-```
-
-Generate a secret with `openssl rand -base64 48`. The backend reads these as environment variables — load `Backend/.env` in IntelliJ (for example with the EnvFile plugin) or export them in your shell before running:
-
-```bash
-./mvnw spring-boot:run
-```
-
-On Windows:
-
-```bash
-mvnw.cmd spring-boot:run
-```
-
-The API starts on `http://localhost:8080/api/v1`. Liquibase creates the schema on startup and Hibernate validates it (`ddl-auto: validate`). If you previously ran an older schema, reset the local database with:
-
-```bash
-docker compose down -v && docker compose up -d
-```
-
-Optional features:
-
-* **Password reset email** — leave `RESEND_API_KEY` blank locally and the 6-digit code is printed to the backend console. Set `RESEND_API_KEY` and `EMAIL_FROM` to send real email.
-* **Push notifications** — set `GOOGLE_APPLICATION_CREDENTIALS` to a local Firebase service-account JSON path. If unset, push is disabled and in-app notifications still work.
-
-Production deployment (Oracle Cloud Always Free VM + Docker Compose + Caddy + RustFS) is documented in [`deploy/README.md`](deploy/README.md).
-
-### Flutter App
-
-```bash
-cd frontend
-flutter pub get
-flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8080/api/v1
-```
-
-The backend is selected at build time in `lib/core/config/app_config.dart` with two `--dart-define` values:
-
-| Define | Values | Behaviour |
-| --- | --- | --- |
-| `APP_ENV` | `dev`, `staging`, `prod` | Debug builds default to `dev`; profile and release builds default to `prod`. Release builds reject `dev`. |
-| `API_BASE_URL` | absolute `http(s)://` URL including `/api/v1` | Overrides the environment default. Release builds require HTTPS on a public host and reject plain HTTP, loopback, LAN and `.local` addresses. |
-
-Default base URLs per environment:
-
-* `dev`: `http://10.0.2.2:8080/api/v1` (Android emulator -> host loopback; debug only).
-* `staging`: `https://api.staging.foodrescue.co.za/api/v1` (placeholder until staging is deployed; override with `API_BASE_URL` if it differs).
-* `prod`: `https://api.foodrescue.co.za/api/v1` (placeholder until the domain is live; override with `API_BASE_URL` if it differs).
-
-Typical builds:
-
-```bash
-# Debug against the local backend
-flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8080/api/v1
-
-# Debug against a physical device on the same network
-flutter run --dart-define=API_BASE_URL=http://<your-machine-lan-ip>:8080/api/v1
-
-# Debug or release against staging / production
-flutter run --dart-define=APP_ENV=staging
-flutter build apk --release
-flutter build appbundle --release --dart-define=APP_ENV=prod
-```
-
-Cleartext HTTP is allowed only by the debug manifest (`android/app/src/debug/AndroidManifest.xml`). The main manifest sets `android:usesCleartextTraffic="false"`, so release builds are HTTPS-only at the platform level as well.
-
-#### Android release signing
-
-Release builds are signed with a local upload key. The keystore and passwords are never committed: `frontend/android/.gitignore` ignores `key.properties`, `*.jks` and `*.keystore`.
-
-One-time setup, from `frontend/android/`:
-
-```bash
-keytool -genkeypair -v -keystore upload-keystore.jks -storetype PKCS12 -keyalg RSA -keysize 2048 -validity 10000 -alias upload
-```
-
-Then copy `key.properties.example` to `key.properties` and fill in `storeFile`, `storePassword`, `keyAlias` (keep `upload` to match the command above) and `keyPassword`. `storeFile` is resolved relative to `frontend/android/` unless it is absolute. Back up the keystore and passwords somewhere safe, and enrol in Play App Signing when creating the app in Play Console.
-
-Build a signed Android App Bundle:
-
-```bash
-cd frontend
-flutter build appbundle --release
-```
-
-Release builds fail with a clear error when `key.properties` is missing and never fall back to the debug key. Debug builds keep using the debug key and do not need the upload keystore.
-
-If you change Riverpod or Drift definitions, regenerate the generated files:
-
-```bash
-dart run build_runner build --delete-conflicting-outputs
-```
-
-The Android launcher icons (legacy, round and adaptive) and the splash logo are generated from `assets/images/food-rescue-logo.PNG`. Re-run this after changing the logo, and keep `ic_launcher_background` in `android/app/src/main/res/values/colors.xml` in sync with the amber colour it prints:
-
-```powershell
-cd frontend
-powershell -NoProfile -ExecutionPolicy Bypass -File tool/generate_android_icons.ps1
-```
-
-> **Firebase note:** the Android app uses the permanent application ID `za.co.foodrescue.app` with Firebase project `food-rescue-eb0e0`. `frontend/android/app/google-services.json` configures the client SDK for that package; backend push additionally needs `GOOGLE_APPLICATION_CREDENTIALS` pointing at a Firebase service-account JSON (never committed).
-
-### Running Tests
-
-Backend:
-
-```bash
-cd Backend
-./mvnw test
-```
-
-Windows:
-
-```bash
-mvnw.cmd test
-```
-
-Frontend:
-
-```bash
-cd frontend
-flutter analyze
-flutter test
-```
-
-The Flutter test suite covers auth/session refresh, offline cache and encryption, outbox queueing and sync, conflict handling, repository cache fallback, notifications/push, ratings, password reset, and donor/NGO widget flows.
-
-### Continuous Integration
-
-GitHub Actions workflows live in [`.github/workflows/`](.github/workflows/):
-
-| Workflow | Trigger | What it does |
-| --- | --- | --- |
-| `backend-tests.yml` | PRs, pushes to `main`, manual | Starts PostGIS and RustFS from `Backend/docker-compose.yml`, then runs `mvnw -B verify`. |
-| `frontend.yml` | PRs, pushes to `main`, manual | Runs `flutter pub get`, `flutter analyze`, `flutter test`; then builds a signed release AAB. |
-| `backend-image.yml` | Pushes to `main`, `v*` tags, manual | Builds the backend image for `linux/amd64` and `linux/arm64` (Oracle Ampere) and pushes it to `ghcr.io/<owner>/food-rescue-backend`. |
-
-**Android signing secrets (repository → Settings → Secrets and variables → Actions):**
-
-| Secret | Value |
-| --- | --- |
-| `ANDROID_KEYSTORE_BASE64` | Base64 of `frontend/android/upload-keystore.jks`. |
-| `ANDROID_KEYSTORE_PASSWORD` | `storePassword` from `frontend/android/key.properties`. |
-| `ANDROID_KEY_ALIAS` | `keyAlias` from `frontend/android/key.properties` (`upload`). |
-| `ANDROID_KEY_PASSWORD` | `keyPassword` from `frontend/android/key.properties`. |
-
-Generate the keystore base64 locally (do not paste it anywhere except the GitHub secret field):
-
-```powershell
-# PowerShell
-[Convert]::ToBase64String([IO.File]::ReadAllBytes("frontend/android/upload-keystore.jks")) | Set-Clipboard
-```
-
-```bash
-# bash
-base64 -w0 frontend/android/upload-keystore.jks
-```
-
-When `ANDROID_KEYSTORE_BASE64` is set, the frontend workflow signs the release AAB with the upload key and uploads it as the `food-rescue-release-aab` artifact (kept 14 days). When it is not set (for example on fork PRs), the workflow still builds with a throwaway CI keystore, skips the artifact upload and emits a warning; that build must not be uploaded to Play.
-
-**Branch protection for `main` (Settings → Branches/Rulesets):** require pull requests and the status checks `Backend tests / Maven verify`, `Frontend / Analyze and test` and `Frontend / Android release build`. Leave "Require approvals" off while there is a single maintainer (or add yourself as a bypass actor), otherwise you cannot merge your own PRs. `Backend image / Build and push to GHCR` only runs on `main`/tags, so it is not a PR check.
-
-The SSH deploy workflow (M6 `CI-03`) and the iOS compile workflow are intentionally not added yet: deploy waits for the Oracle VM and domain, and iOS waits for the paid Apple Developer account.
-
----
-
-## Project Status
-
-**Status:** v1 feature-complete — deployment and production hardening in progress.
-
-**Implemented:**
-
-* Backend: auth (JWT refresh, password reset), donor/NGO profiles and stats, listings with PostGIS nearby search and image storage, claims lifecycle, ratings, notifications and FCM push, device tokens, sync snapshot, idempotent write support, Liquibase schema, backend tests.
-* Mobile: branded donor and NGO experiences, organisation onboarding, offline encrypted cache, snapshot sync, durable outbox with temp-ID remapping and conflict review, offline session handling, password reset, push notifications (Android), nearby map, ratings, notifications, and tests.
-
-**Known limitations / next milestones:**
-
-* Backend is not yet deployed to the Oracle Cloud VM/domain; deployment configuration is prepared in [`deploy/`](deploy/README.md).
-* Real password-reset email delivery requires a verified sending domain with Resend. Local development prints codes to the backend console.
-* iOS push notifications (APNs) are not configured yet; Android push uses Firebase project `food-rescue-eb0e0`.
-* On-device offline verification and live FCM delivery still need a physical Android device run.
-* Automated backups, uptime alerting, and the SSH deploy workflow are still to be added.
-* Offline logout does not retry push-device unregistration until the device reconnects.
-
-**Future improvements:**
-
-* Complete production deployment and monitoring.
-* Add iOS APNs once the Apple Developer account is active.
-* Expand automated backend integration tests and add the deploy workflow once the Oracle VM is provisioned.
-* Add offsite backup and restore drills for PostgreSQL and RustFS.
-* Further polish analytics, map clustering, and notification preferences.
-
----
+Setup instructions, environment configuration, Android signing, tests, CI workflows and the APK release process are in [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md). Production deployment on Oracle Cloud is covered in [`deploy/README.md`](deploy/README.md).
 
 ## Author
 
-**Gift Mbatha**
-
-Software Developer | ICT: Application Development
-
-This project is developed as a practical software engineering project focused on solving a real-world food redistribution problem through technology.
-
----
+**Gift Mbatha** — Software Developer, ICT: Application Development.
 
 ## License
 

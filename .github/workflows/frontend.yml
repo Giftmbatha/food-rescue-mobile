@@ -3,6 +3,7 @@ name: Frontend
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -11,7 +12,7 @@ permissions:
 
 concurrency:
   group: frontend-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/v') }}
 
 jobs:
   analyze-test:
@@ -52,6 +53,17 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+
+      - name: Verify tag matches app version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          tag_version="${GITHUB_REF_NAME#v}"
+          app_version="$(sed -n 's/^version: *\([^+]*\).*/\1/p' pubspec.yaml | head -n1)"
+          if [ "$tag_version" != "$app_version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match frontend/pubspec.yaml version $app_version"
+            exit 1
+          fi
+          echo "Tag $GITHUB_REF_NAME matches app version $app_version."
 
       - name: Set up Java 21
         uses: actions/setup-java@v4
@@ -96,8 +108,24 @@ jobs:
             echo "::warning::ANDROID_KEYSTORE_BASE64 is not set; signing with a throwaway CI keystore (not uploadable to Play)."
           fi
 
+      - name: Require upload key for tagged releases
+        if: startsWith(github.ref, 'refs/tags/v') && steps.signing.outputs.upload_key != 'true'
+        run: |
+          echo "::error::Tagged releases require ANDROID_KEYSTORE_BASE64 and the other signing secrets."
+          exit 1
+
       - name: Build release app bundle
-        run: flutter build appbundle --release
+        run: flutter build appbundle --release --no-pub
+
+      - name: Build release APK
+        if: github.event_name != 'pull_request'
+        run: flutter build apk --release --no-pub
+
+      - name: Stage release APK and checksum
+        if: github.event_name != 'pull_request'
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/food-rescue.apk
+          (cd build/app/outputs/flutter-apk && sha256sum food-rescue.apk > food-rescue.apk.sha256)
 
       - name: Upload signed app bundle
         if: steps.signing.outputs.upload_key == 'true'
@@ -107,3 +135,61 @@ jobs:
           path: frontend/build/app/outputs/bundle/release/app-release.aab
           retention-days: 14
           if-no-files-found: error
+
+      - name: Upload signed APK
+        if: github.event_name != 'pull_request' && steps.signing.outputs.upload_key == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: food-rescue-release-apk
+          path: |
+            frontend/build/app/outputs/flutter-apk/food-rescue.apk
+            frontend/build/app/outputs/flutter-apk/food-rescue.apk.sha256
+          retention-days: 14
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: android-release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download signed APK
+        uses: actions/download-artifact@v4
+        with:
+          name: food-rescue-release-apk
+          path: dist
+
+      - name: Download signed app bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: food-rescue-release-aab
+          path: dist
+
+      - name: Verify APK checksum
+        working-directory: dist
+        run: |
+          ls -lh
+          sha256sum -c food-rescue.apk.sha256
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" \
+              dist/food-rescue.apk \
+              dist/food-rescue.apk.sha256 \
+              dist/app-release.aab \
+              --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" \
+              dist/food-rescue.apk \
+              dist/food-rescue.apk.sha256 \
+              dist/app-release.aab \
+              --verify-tag \
+              --title "Food Rescue $GITHUB_REF_NAME" \
+              --generate-notes
+          fi
