@@ -397,11 +397,35 @@ flutter pub get
 flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8080/api/v1
 ```
 
-`API_BASE_URL` overrides the default configured in `lib/core/config/app_config.dart`:
+The backend is selected at build time in `lib/core/config/app_config.dart` with two `--dart-define` values:
 
-* Android emulator: `http://10.0.2.2:8080/api/v1` (host loopback from the emulator).
-* Physical device: `http://<your-machine-lan-ip>:8080/api/v1` (the phone and computer must be on the same network).
-* Deployed backend: `https://<your-domain>/api/v1`.
+| Define | Values | Behaviour |
+| --- | --- | --- |
+| `APP_ENV` | `dev`, `staging`, `prod` | Debug builds default to `dev`; profile and release builds default to `prod`. Release builds reject `dev`. |
+| `API_BASE_URL` | absolute `http(s)://` URL including `/api/v1` | Overrides the environment default. Release builds require HTTPS on a public host and reject plain HTTP, loopback, LAN and `.local` addresses. |
+
+Default base URLs per environment:
+
+* `dev`: `http://10.0.2.2:8080/api/v1` (Android emulator -> host loopback; debug only).
+* `staging`: `https://api.staging.foodrescue.co.za/api/v1` (placeholder until staging is deployed; override with `API_BASE_URL` if it differs).
+* `prod`: `https://api.foodrescue.co.za/api/v1` (placeholder until the domain is live; override with `API_BASE_URL` if it differs).
+
+Typical builds:
+
+```bash
+# Debug against the local backend
+flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8080/api/v1
+
+# Debug against a physical device on the same network
+flutter run --dart-define=API_BASE_URL=http://<your-machine-lan-ip>:8080/api/v1
+
+# Debug or release against staging / production
+flutter run --dart-define=APP_ENV=staging
+flutter build apk --release
+flutter build appbundle --release --dart-define=APP_ENV=prod
+```
+
+Cleartext HTTP is allowed only by the debug manifest (`android/app/src/debug/AndroidManifest.xml`). The main manifest sets `android:usesCleartextTraffic="false"`, so release builds are HTTPS-only at the platform level as well.
 
 If you change Riverpod or Drift definitions, regenerate the generated files:
 
